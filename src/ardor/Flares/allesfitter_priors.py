@@ -295,7 +295,7 @@ def model_compare(target_file, working_dirs, template_dir, baseline='hybrid_spli
     if N_models == 1:
         peak_time_priors = return_flare_time_priors(peak_times, min_times, simple = True)
     elif N_models > 1:
-        peak_time_priors = return_flare_time_priors(peak_times, min_times, simple = False)
+        peak_time_priors = return_flare_time_priors(peak_times, min_times)
     log_Z0 = 0
     log_Z1 = 0
     log_Z2 = 0

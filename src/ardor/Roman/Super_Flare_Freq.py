@@ -153,7 +153,6 @@ def Injection_Recovery(
             flare_events_t1, lengths = Flare.flare_ID(
                 injected_flux,
                 sigma,
-                fast=False,
                 injection=True,
                 old=old,
             )

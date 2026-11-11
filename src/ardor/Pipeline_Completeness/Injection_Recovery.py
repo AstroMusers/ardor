@@ -51,7 +51,7 @@ def Flare_Injection(light_curve, sp_type = 'M', flare_type='Flaring', fast=False
     ## Adjust times for 20s cadence
     if fast == True:
         rate /= 6
-    time, data, error = Flare.TESS_data_extract(light_curve, PDCSAP_ERR=True)
+    time, data, error = Flare.TESS_data_extract(light_curve)
     if detrend == True:
         lc = Flare.tier0(light_curve, scale=401)
         time = lc.time
@@ -137,7 +137,7 @@ def Injection_Recovery(input_dir, output_dir, star_type = 'G', rate = False, old
             try:
                 for folders in a:
                     t1 = timer.time()
-                    lc, flare_inject_dict_T1, flare_inject_dict_T2 = Flare_Injection(input_dir + '/' + M_dwarves + '/' + folders, detrend = True, rates = rate, sp_type = star_type)
+                    lc, flare_inject_dict_T1, flare_inject_dict_T2 = Flare_Injection(input_dir + '/' + M_dwarves + '/' + folders, rates = rate, sp_type = star_type)
                     if folders.endswith('a_fast-lc.fits') == True:
                         continue
                     elif folders.endswith('a_fast-lc.fits') == False:
@@ -152,7 +152,7 @@ def Injection_Recovery(input_dir, output_dir, star_type = 'G', rate = False, old
                             for keys in flare_inject_dict_T1.keys():
                                 if keys - 50 < flares and keys + 50 > flares:
                                     flare_inject_dict_T1[keys][4] = True
-                    flare_events_T2 = Flare.tier2(lc.time, lc.flux, lc.error, flare_events_T1, lengths, chi_square_cutoff = 10, host_name = 'My_Host', csv = False,Sim = False, injection= True)
+                    flare_events_T2 = Flare.tier2(lc.time, lc.flux, lc.error, flare_events_T1, lengths, chi_square_cutoff = 10, host_name = 'My_Host', csv = False,injection= True)
                     if len(flare_events_T2) != 0:
                         for flares in flare_events_T2:
                             for keys in flare_inject_dict_T2.keys():
@@ -323,7 +323,7 @@ def Precision_Recall(input_dir, output_dir, sigma_list, chi_set, star_type = 'G'
             try:
                 for folders in a:
                     t1 = timer.time()
-                    lc, flare_inject_dict_T1, flare_inject_dict_T2 = Flare_Injection(input_dir + '/' + M_dwarves + '/' + folders, detrend = True, rates = rate, sp_type = star_type, PR = True, sigma = sigma, chi_sq = 10)
+                    lc, flare_inject_dict_T1, flare_inject_dict_T2 = Flare_Injection(input_dir + '/' + M_dwarves + '/' + folders, rates = rate, sp_type = star_type, PR = True, sigma = sigma, chi_sq = 10)
                     if folders.endswith('a_fast-lc.fits') == True:
                         continue
                     elif folders.endswith('a_fast-lc.fits') == False:
@@ -344,7 +344,7 @@ def Precision_Recall(input_dir, output_dir, sigma_list, chi_set, star_type = 'G'
                         count += int(flare_inject_dict_T1[keys][3])
                     for diff in range(abs(len(flare_events_T1)- count)):
                         flare_inject_dict_T1[diff] = [0, 0, 0, False, True, sigma, 10]
-                    flare_events_T2 = Flare.tier2(lc.time, lc.flux, lc.error, flare_events_T1, lengths, chi_square_cutoff = 10, host_name = 'My_Host', csv = False,Sim = False, injection= True)
+                    flare_events_T2 = Flare.tier2(lc.time, lc.flux, lc.error, flare_events_T1, lengths, chi_square_cutoff = 10, host_name = 'My_Host', csv = False,injection= True)
                     if len(flare_events_T2) != 0:
                         for flares in flare_events_T2:
                             for keys in flare_inject_dict_T2.keys():
@@ -450,7 +450,7 @@ def Tier2_PR_Test(input_dir, output_dir, chi_list, epoch_list):
             for epochs in new_epochs:
                 test_flare_list_T2[epochs] = (1, 0, 2.5, chi)
             flares, lengths = Flare.tier1(lc.detrended_flux, 2.5, fast = fast)
-            flare_events_T2 = Flare.tier2(lc.time, lc.detrended_flux, lc.error, flares, lengths, chi_square_cutoff = chi, host_name = 'My_Host', csv = False, Sim = False, injection= True)
+            flare_events_T2 = Flare.tier2(lc.time, lc.detrended_flux, lc.error, flares, lengths, chi_square_cutoff = chi, host_name = 'My_Host', csv = False, injection= True)
             remove_list = []
             for index, events in enumerate(flare_events_T2):
                 for epochs in new_epochs:

@@ -41,8 +41,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.05
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, fast = False, sp_type = 'G', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
                         output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.05_B_10.csv', planet_epoch= epoch)
         print(hosts)
@@ -52,8 +52,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.2
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, fast = False, sp_type = 'G', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
                         output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.2_B_10.csv', planet_epoch= epoch)
         print(hosts)
@@ -64,8 +64,8 @@ def Run_Inverse_Cubic_Sim():
     model, x = SPI.SPI_Cubic(10, 0, 0.5, 0.055, 5, length = 500)
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, fast = False, sp_type = 'G', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
                         output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.5_B_10.csv', planet_epoch= epoch)
         print(hosts)
@@ -78,8 +78,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.0, M_Type
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, fast = False, sp_type = 'M', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
                         output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0_B_10.csv', planet_epoch= epoch)
         print(hosts)
@@ -89,8 +89,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.05
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, fast = False, sp_type = 'M', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
                         output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.05_B_10.csv', planet_epoch= epoch)
         print(hosts)
@@ -100,8 +100,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.2
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, fast = False, sp_type = 'M', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
                         output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.2_B_10.csv', planet_epoch= epoch)
         print(hosts)
@@ -112,8 +112,8 @@ def Run_Inverse_Cubic_Sim():
     model, x = SPI.SPI_Cubic(0.1, 0, 0.5, 0.055, 5, length = 500)
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, fast = False, sp_type = 'M', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
                         output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.5_B_10.csv', planet_epoch= epoch)
         print(hosts)
@@ -127,8 +127,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.05
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, fast = False, sp_type = 'G', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts),
                         output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.05_B_100.csv', planet_epoch= epoch)
         print(hosts)
@@ -138,8 +138,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.2
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, fast = False, sp_type = 'G', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
                         output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.2_B_100.csv', planet_epoch= epoch)
         print(hosts)
@@ -150,8 +150,8 @@ def Run_Inverse_Cubic_Sim():
     model, x = SPI.SPI_Cubic(100, 0, 0.5, 0.055, 5, length = 500)
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, fast = False, sp_type = 'G', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
                         output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.5_B_100.csv', planet_epoch= epoch)
         print(hosts)
@@ -164,8 +164,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.05
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, fast = False, sp_type = 'M', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
                         output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.05_B_100.csv', planet_epoch= epoch)
         print(hosts)
@@ -175,8 +175,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.2
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, fast = False, sp_type = 'M', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
                         output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.2_B_100.csv', planet_epoch= epoch)
         print(hosts)
@@ -187,8 +187,8 @@ def Run_Inverse_Cubic_Sim():
     model, x = SPI.SPI_Cubic(1, 0, 0.5, 0.055, 5, length = 500)
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, fast = False, sp_type = 'M', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
                         output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.5_B_100.csv', planet_epoch= epoch)
         print(hosts)
@@ -205,8 +205,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.05
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, fast = False, sp_type = 'G', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
                         output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.05_B_1.csv', planet_epoch= epoch)
         print(hosts)
@@ -216,8 +216,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.2
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, fast = False, sp_type = 'G', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
                         output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.2_B_1.csv', planet_epoch= epoch)
         print(hosts)
@@ -228,8 +228,8 @@ def Run_Inverse_Cubic_Sim():
     model, x = SPI.SPI_Cubic(1, 0, 0.5, 0.055, 5, length = 500)
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, fast = False, sp_type = 'G', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
                         output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.5_B_1.csv', planet_epoch= epoch)
         print(hosts)
@@ -242,8 +242,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.05
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, fast = False, sp_type = 'M', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
                         output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.05_B_1.csv', planet_epoch= epoch)
         print(hosts)
@@ -253,8 +253,8 @@ def Run_Inverse_Cubic_Sim():
     ### e = 0.2
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, fast = False, sp_type = 'M', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
                         output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.2_B_1.csv', planet_epoch= epoch)
         print(hosts)
@@ -265,8 +265,8 @@ def Run_Inverse_Cubic_Sim():
     model, x = SPI.SPI_Cubic(0.01, 0, 0.5, 0.055, 5, length = 500)
     for hosts in range(50):
         for iterations in range(lc_count):
-            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, fast = False, sp_type = 'M', prior_model = True, phases = x, model = model)
-            flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+            lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
+            flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
                         output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.5_B_1.csv', planet_epoch= epoch)
         print(hosts)
@@ -287,7 +287,7 @@ def Run_Kappa_Sim():
             for hosts in range(50):
                 for iterations in range(lc_count):
                     lc, epoch = SPI.SPI_Geo_flare_injection(lc_dir_M, 5, 0.055, e, 0.603, omega,20, sp_type='M')
-                    flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+                    flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
                     Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, 
                                 host_name = "M_" + str(219822564) + '_' + str(hosts) + '_e_' + str(e) + '_omega_' + str(omega), 
                                 output_dir = os.path.join(base_dir, "Simulations/Output/VM/M_Type") 
@@ -300,7 +300,7 @@ def Run_Kappa_Sim():
             for hosts in range(50):
                 for iterations in range(lc_count):
                     lc, epoch = SPI.SPI_Geo_flare_injection(lc_dir, 5, 0.048, e, 0.933, omega,20)
-                    flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+                    flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
     
                     Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, 
                                 host_name = "G_" +str(219101992) +'_kappa_' + str(hosts) +'_' + str(e) + '_omega_' + str(omega), 
@@ -321,7 +321,7 @@ def Run_IR(iterations):
         for hosts in range(50):
             for iterate in range(iterations):
                 lc, epoch = SPI.SPI_Geo_flare_injection(lc_dir_M, 5, 0.055, e, 0.603, 0,0, sp_type='M')
-                flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+                flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
                 Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, 
                             host_name = "M_" + str(219822564) + '_' + str(hosts) + '_e_' + str(e), 
                             output_dir = os.path.join(base_dir, "Simulations/Output/VM/M_Type") 
@@ -333,7 +333,7 @@ def Run_IR(iterations):
         for hosts in range(50):
             for iterate in range(iterations):
                 lc, epoch = SPI.SPI_Geo_flare_injection(lc_dir, 5, 0.048, e, 0.933, 0,0)
-                flares, lengths = Flare.tier1(lc.flux, 3, fast = False, injection = True)
+                flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
 
                 Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, 
                             host_name = "G_" +str(219101992) +'_kappa_' + str(hosts) +'_' + str(e), 

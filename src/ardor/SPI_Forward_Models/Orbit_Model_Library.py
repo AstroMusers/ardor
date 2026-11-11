@@ -233,7 +233,7 @@ class Planet:
         self.inclination = inclination*0.0174533
         self.periastron = None
         self.periastron_time = None
-        self.time, self.position= orbit_pos_v_time(self.period, self.e, self.a, orbit_length = self.orbit_length, phase=False, arg_periastron=arg_periastron)
+        self.time, self.position= orbit_pos_v_time(self.period, self.e, self.a, orbit_length = self.orbit_length, arg_periastron=arg_periastron)
         self.phase = (self.time/self.period)*np.pi*2
         self.orbit = a*(1-e**2)/(1+e*np.cos(self.phase))
         self.magnetosphere = []
@@ -484,7 +484,7 @@ def arg_peri_to_epoch(arg, e, a, period, tran_epoch = 0, err = None):
         err[1] = -0.2*arg
     if err == None:
         arg_theta = (arg/360)*2*np.pi
-        time, position, rot = orbit_pos_v_time(period, e, a, orbit_length=75, phase=False)
+        time, position, rot = orbit_pos_v_time(period, e, a, orbit_length=75)
         omegas = np.linspace(0, 2*np.pi, num=len(time))
         orbit = a*(1-e**2)/(1+e*np.cos(omegas-arg_theta))
         transit_theta = np.pi/2
@@ -506,7 +506,7 @@ def arg_peri_to_epoch(arg, e, a, period, tran_epoch = 0, err = None):
         output = []
         for args in err:
             arg_theta = (args/360)*2*np.pi
-            time, position, rot = orbit_pos_v_time(period, e, a, orbit_length=75, phase=False)
+            time, position, rot = orbit_pos_v_time(period, e, a, orbit_length=75)
             omegas = np.linspace(0, 2*np.pi, num=len(time))
             orbit = a*(1-e**2)/(1+e*np.cos(omegas-arg_theta))
             transit_theta = np.pi/2

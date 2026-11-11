@@ -359,7 +359,7 @@ def plot_transit_detrending(original_lc, mask, transit_segments, detrended_segme
 
     # Plot 2: Reconstructed light curve with detrended transits (spans all columns)
     ax2 = fig.add_subplot(gs[1, :])
-    reconstructed_lc, trend, LS_results = reconstruct_lightcurve(original_lc, mask, detrended_segments, flatten_non_transits=True)
+    reconstructed_lc, trend, LS_results = reconstruct_lightcurve(original_lc, mask, detrended_segments)
 
     # Plot non-transit data
     non_transit_lc = reconstructed_lc[~mask]
@@ -985,7 +985,7 @@ def tier0(TESS_fits_file, scale = 401, injection = False, deep_transit = False,
                 fast = False
                 cadence = 2
             if injection == False:
-                time, pdcsap_flux, pdcsap_error = TESS_data_extract(TESS_fits_file, PDCSAP_ERR=True)
+                time, pdcsap_flux, pdcsap_error = TESS_data_extract(TESS_fits_file)
                 lc = lk.LightCurve(time=time.value, flux=pdcsap_flux, flux_err=pdcsap_error).remove_nans()
                 if detrend == True:
                     detrend_flux, trend = lk_detrend(lc.flux, lc.time.value, scale=scale, return_trend= True)
@@ -1015,7 +1015,7 @@ def tier0(TESS_fits_file, scale = 401, injection = False, deep_transit = False,
                 fast = False
                 cadence = 2
             if injection == False:
-                time, pdcsap_flux, pdcsap_error = TESS_data_extract(TESS_fits_file, PDCSAP_ERR=True)
+                time, pdcsap_flux, pdcsap_error = TESS_data_extract(TESS_fits_file)
                 lc = lk.LightCurve(time=time.value, flux=pdcsap_flux, flux_err=pdcsap_error).remove_nans()
                 raw_flux = lc.flux
                 observation_time = cadence*len(time)
@@ -1042,7 +1042,7 @@ def tier0(TESS_fits_file, scale = 401, injection = False, deep_transit = False,
                 if graphics_tier0:
                     plot_transit_detrending(lc, mask, transit_segments, detrended_segments, host_name, sector, save_path=os.path.join(os.getcwd(), f"{host_name}_sector{sector}_transit_detrending.png"))
                 # Reconstruct the full light curve with detrended transits
-                reconstructed_lc, trend, LS_results = reconstruct_lightcurve(lc, mask, detrended_segments, flatten_non_transits=True, window_length=scale, analyze_periodic_trend=LS_periodogram)
+                reconstructed_lc, trend, LS_results = reconstruct_lightcurve(lc, mask, detrended_segments, window_length=scale, analyze_periodic_trend=LS_periodogram)
                 LightCurve = c.namedtuple('LightCurve', ['time', 'flux', 'detrended_flux', 'error', 'fast_bool', 'obs_time', 'trend', 'sector', 'LS_results'])
                 lc = LightCurve(reconstructed_lc.time.value, pdcsap_flux, reconstructed_lc.flux, reconstructed_lc.flux_err.value, fast, observation_time, trend.flux, sector, LS_results)
             elif injection == True:
@@ -1064,7 +1064,7 @@ def tier0(TESS_fits_file, scale = 401, injection = False, deep_transit = False,
                 if graphics_tier0:
                     plot_transit_detrending(lc, mask, transit_segments, detrended_segments, host_name, sector, save_path=os.path.join(os.getcwd(), f"{host_name}_sector{sector}_transit_detrending.png"))
                 # Reconstruct the full light curve with detrended transits
-                reconstructed_lc, trend, LS_results = reconstruct_lightcurve(lc, mask, detrended_segments, flatten_non_transits=True, window_length=scale, analyze_periodic_trend=LS_periodogram)
+                reconstructed_lc, trend, LS_results = reconstruct_lightcurve(lc, mask, detrended_segments, window_length=scale, analyze_periodic_trend=LS_periodogram)
                 LightCurve = c.namedtuple('LightCurve', ['time', 'flux', 'detrended_flux', 'error', 'fast_bool', 'obs_time', 'trend', 'sector', 'LS_results'])
                 lc = LightCurve(reconstructed_lc.time, pdcsap_flux, reconstructed_lc.flux, reconstructed_lc.flux_err.value, fast, observation_time, trend.flux, sector, LS_results)
         return lc
@@ -1233,7 +1233,7 @@ def tier2(lc, flares, lengths, chi_square_cutoff = 1,
                 _plot_flare_cutout(new_time, new_data, new_error, popt, event_offset,
                                   lengths[index], chi_squared, r_sq, host_name,
                                   total_flare_count, lc.sector, lc.fast_bool,
-                                  output_dir, flux_min, accepted=True)
+                                  output_dir, flux_min)
             elif not is_accepted and plot_rejected and graphics_tier2:
                 _plot_flare_cutout(new_time, new_data, new_error, popt, event_offset,
                                 lengths[index], chi_squared, r_sq, host_name,
@@ -1711,7 +1711,7 @@ def EVE_tier0(EVE_fits_file, diode_bool = False, line_bool = True, cadence=1, ba
             - trend: The trend removed in the detrending step. (array)
     '''
     lc,meta = EVE_data_extract(EVE_fits_file, line_bool=line_bool, band = band, line = line)
-    detrend_flux, trend = EVE_detrend(lc.flux, lc.time, return_trend= True)
+    detrend_flux, trend = EVE_detrend(lc.flux, lc.time)
     observation_time = cadence*len(lc.time)
     LightCurve = c.namedtuple('LightCurve', ['time', 'flux', 'detrended_flux', 'error', 'obs_time', 'trend'])
     lc = LightCurve(lc.time, lc.flux, detrend_flux, lc.error, observation_time, trend)

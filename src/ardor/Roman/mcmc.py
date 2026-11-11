@@ -769,6 +769,4 @@ def main():
 		aux_quiescent_flux=args.aux_quiescent_flux,
 		flare_quiescent_flux=args.flare_quiescent_flux,
 		seed=args.seed,
-		update_settings_csv=False,
-		update_params_csv=False,
 	)
