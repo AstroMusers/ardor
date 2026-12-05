@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from matplotlib import pyplot as plt
 import random as rd
+from tdpy.dynamics import circular_position
 
 def CVZ(RA, DEC, radius=8.05, resolution=100):
     deg = np.linspace(0, 2*np.pi, num=resolution)
@@ -22,8 +23,9 @@ def CVZ(RA, DEC, radius=8.05, resolution=100):
     if DEC + radius > 90 or DEC - radius < -90:
         pole = True
     for theta in deg:
-        new_RA = RA + np.cos(theta)*radius
-        new_DEC = DEC + np.sin(theta)*radius
+        offset_RA, offset_DEC = circular_position(radius, theta, angle_first=True)
+        new_RA = RA + offset_RA
+        new_DEC = DEC + offset_DEC
         if pole == False:
             if new_RA > 360:
                 new_RA -= 360
@@ -68,15 +70,11 @@ def plot_mwd(RA,Dec,org=0,title='Mollweide projection', projection='mollweide'):
     ax.yaxis.label.set_fontsize(12)
 
 def cost_function(CVZ_RA, CVZ_DEC, CVZ_radius, targets_RAs, targets_DECs, target_weight=1):
-    coord = SkyCoord(CVZ_RA, CVZ_DEC, unit='deg')
-    CVZ_RA = float(coord.ra.degree)
-    CVZ_DEC = float(coord.dec.degree)
-    index = 0
+    coord = SkyCoord(CVZ_RA, CVZ_DEC, unit='deg', frame='icrs')
+    target_coords = SkyCoord(targets_RAs, targets_DECs, unit='deg', frame='icrs')
+    separations = coord.separation(target_coords).degree
     target_count = 0
-    for index in range(len(targets_RAs)):
-        target_RA = targets_RAs[index] - CVZ_RA
-        target_DEC = targets_DECs[index] - CVZ_DEC
-        dist = np.sqrt(target_RA**2 + target_DEC**2)
+    for dist in separations:
         if dist < CVZ_radius:
             target_count += 1*target_weight
     return target_count

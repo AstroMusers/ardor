@@ -10,13 +10,15 @@ observed stellar light curve.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
 import os
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 from pcat.time_series import evaluate_flare_profile
+from tdpy.paths import local_second_timestamp
+from tdpy.statistics import normalize_by_sum
+from tdpy.time_units import minutes_per_day
 from tdpy.verbosity import print
 
 from ardor.Flares.pcat_flares import posterior_flux_quantiles, tier3_pcat
@@ -34,13 +36,13 @@ def simulate_light_curve(seed: int = 0):
     """Return an Ardor Tier 2-style CSV payload and its injected flare times."""
 
     rng = np.random.default_rng(seed)
-    cadence_days = CADENCE_MINUTES / (24.0 * 60.0)  # [day]
+    cadence_days = CADENCE_MINUTES / minutes_per_day()  # [day]
     time_days = np.arange(0.5 * cadence_days, DURATION_DAYS, cadence_days)
     number_flares = int(rng.integers(2, 6))
     peak_times = np.sort(rng.uniform(0.04, DURATION_DAYS - 0.04, number_flares))  # [day]
     amplitudes = rng.uniform(0.015, 0.05, number_flares)  # [relative flux]
-    rise_times = rng.uniform(1.0, 4.0, number_flares) / (24.0 * 60.0)  # [day]
-    decay_times = rng.uniform(5.0, 25.0, number_flares) / (24.0 * 60.0)  # [day]
+    rise_times = rng.uniform(1.0, 4.0, number_flares) / minutes_per_day()  # [day]
+    decay_times = rng.uniform(5.0, 25.0, number_flares) / minutes_per_day()  # [day]
     injected_profiles = evaluate_flare_profile(
         time_days,
         "flarfred",
@@ -107,7 +109,7 @@ def save_fit_figures(fit, injected_peak_times, run_name: str) -> list[Path]:
     flare_counts = np.asarray(fit.posterior.listpostnumbelem, dtype=int).ravel()
     values, counts = np.unique(flare_counts, return_counts=True)
     figure, axis = plt.subplots(figsize=(4.0, 3.0))
-    axis.bar(values, counts / counts.sum(), color="#A51417")
+    axis.bar(values, normalize_by_sum(counts), color="#A51417")
     axis.axvline(injected_peak_times.size, color="#007360", ls="--", lw=1.2,
                  label="Injected flare count")
     axis.set_xlabel("Number of flares")
@@ -230,7 +232,7 @@ def save_fit_bokeh_figures(fit, injected_peak_times, run_name: str) -> list[Path
     values, counts = np.unique(flare_counts, return_counts=True)
     count_source = ColumnDataSource({
         "flare_count": values,
-        "probability": counts / counts.sum(),
+        "probability": normalize_by_sum(counts),
     })
     count_plot = figure(
         title="PCAT flare-count posterior",
@@ -282,7 +284,7 @@ def main():
     arguments = parser.parse_args()
 
     time_days, flux, uncertainty, injected_peak_times = simulate_light_curve(arguments.seed)
-    run_name = datetime.now().strftime("pcat_flares_%Y%m%d_%H%M%S")
+    run_name = "pcat_flares_" + local_second_timestamp()
     input_directory = EXAMPLE_PATH / "data" / "inpt" / run_name
     input_directory.mkdir(parents=True, exist_ok=True)
     tier2_path = input_directory / "Flare_1.csv"

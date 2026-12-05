@@ -9,6 +9,7 @@ import ardor.SPI_Forward_Models.SPI_Simulation as SPI
 import ardor.SPI_Forward_Models.Orbit_Model_Library as OML
 import os
 import numpy as np
+from tdpy.time_units import days_to_minutes
 
 
 
@@ -24,6 +25,7 @@ def Run_Inverse_Cubic_Sim():
     G_output = 'C:/Users/whitsett.n/OneDrive - Washington University in St. Louis/Desktop/Research/Induced_Flares/Simulations/G_Type_Inverse_Cubic/Flares'
     M_output = "C:/Users/whitsett.n/OneDrive - Washington University in St. Louis/Desktop/Research/Induced_Flares/Simulations/M_Type_Inverse_Cubic/Flares"
     lc_count = 25
+    observation_minutes = days_to_minutes(lc_count) * 27  # [min]
     lc = Flare.tier0(lc_dir)
     # planet_G = OML.Planet(1, None, 0.055, 0, B=10, orbit_length=10, star = G_star)
     # x, model = SPI.SPI_Cubic(10, 0,0, 0.055, 5, length = 500)
@@ -44,7 +46,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
-                        output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.05_B_10.csv', planet_epoch= epoch)
+                        output_dir = G_output, obs_time = observation_minutes, catalog_name = 'G_Type_e_0.05_B_10.csv', planet_epoch= epoch)
         print(hosts)
         
     planet_G = OML.Planet(1, None, 0.055, 0.2, B=10, orbit_length=1000, star = G_star)
@@ -55,7 +57,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
-                        output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.2_B_10.csv', planet_epoch= epoch)
+                        output_dir = G_output, obs_time = observation_minutes, catalog_name = 'G_Type_e_0.2_B_10.csv', planet_epoch= epoch)
         print(hosts)
     
     
@@ -67,7 +69,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
-                        output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.5_B_10.csv', planet_epoch= epoch)
+                        output_dir = G_output, obs_time = observation_minutes, catalog_name = 'G_Type_e_0.5_B_10.csv', planet_epoch= epoch)
         print(hosts)
     
         
@@ -81,7 +83,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
-                        output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0_B_10.csv', planet_epoch= epoch)
+                        output_dir = M_output, obs_time = observation_minutes, catalog_name = 'M_Type_e_0_B_10.csv', planet_epoch= epoch)
         print(hosts)
         
     planet_M = OML.Planet(1, None, 0.048, 0.05, B=10, orbit_length=10, star = M_star)
@@ -92,7 +94,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
-                        output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.05_B_10.csv', planet_epoch= epoch)
+                        output_dir = M_output, obs_time = observation_minutes, catalog_name = 'M_Type_e_0.05_B_10.csv', planet_epoch= epoch)
         print(hosts)
         
     planet_M = OML.Planet(1, None, 0.048, 0.2, B=10, orbit_length=10, star = M_star)
@@ -103,7 +105,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
-                        output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.2_B_10.csv', planet_epoch= epoch)
+                        output_dir = M_output, obs_time = observation_minutes, catalog_name = 'M_Type_e_0.2_B_10.csv', planet_epoch= epoch)
         print(hosts)
     
     
@@ -115,7 +117,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
-                        output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.5_B_10.csv', planet_epoch= epoch)
+                        output_dir = M_output, obs_time = observation_minutes, catalog_name = 'M_Type_e_0.5_B_10.csv', planet_epoch= epoch)
         print(hosts)
     
     
@@ -130,7 +132,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts),
-                        output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.05_B_100.csv', planet_epoch= epoch)
+                        output_dir = G_output, obs_time = observation_minutes, catalog_name = 'G_Type_e_0.05_B_100.csv', planet_epoch= epoch)
         print(hosts)
         
     planet_G = OML.Planet(1, None, 0.055, 0.2, B=100, orbit_length=10, star = G_star)
@@ -141,7 +143,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
-                        output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.2_B_100.csv', planet_epoch= epoch)
+                        output_dir = G_output, obs_time = observation_minutes, catalog_name = 'G_Type_e_0.2_B_100.csv', planet_epoch= epoch)
         print(hosts)
     
     
@@ -153,7 +155,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
-                        output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.5_B_100.csv', planet_epoch= epoch)
+                        output_dir = G_output, obs_time = observation_minutes, catalog_name = 'G_Type_e_0.5_B_100.csv', planet_epoch= epoch)
         print(hosts)
     
         
@@ -167,7 +169,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
-                        output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.05_B_100.csv', planet_epoch= epoch)
+                        output_dir = M_output, obs_time = observation_minutes, catalog_name = 'M_Type_e_0.05_B_100.csv', planet_epoch= epoch)
         print(hosts)
         
     planet_M = OML.Planet(1, None, 0.048, 0.2, B=100, orbit_length=1000, star = M_star)
@@ -178,7 +180,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
-                        output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.2_B_100.csv', planet_epoch= epoch)
+                        output_dir = M_output, obs_time = observation_minutes, catalog_name = 'M_Type_e_0.2_B_100.csv', planet_epoch= epoch)
         print(hosts)
     
     
@@ -190,7 +192,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
-                        output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.5_B_100.csv', planet_epoch= epoch)
+                        output_dir = M_output, obs_time = observation_minutes, catalog_name = 'M_Type_e_0.5_B_100.csv', planet_epoch= epoch)
         print(hosts)
     
     
@@ -208,7 +210,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
-                        output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.05_B_1.csv', planet_epoch= epoch)
+                        output_dir = G_output, obs_time = observation_minutes, catalog_name = 'G_Type_e_0.05_B_1.csv', planet_epoch= epoch)
         print(hosts)
         
     planet_G = OML.Planet(1, None, 0.055, 0.2, B=1, orbit_length=1000, star = G_star)
@@ -219,7 +221,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
-                        output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.2_B_1.csv', planet_epoch= epoch)
+                        output_dir = G_output, obs_time = observation_minutes, catalog_name = 'G_Type_e_0.2_B_1.csv', planet_epoch= epoch)
         print(hosts)
     
     
@@ -231,7 +233,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir, G_star, planet_G, sp_type = 'G', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219101992) + '_' + str(hosts), 
-                        output_dir = G_output, obs_time = lc_count*24*60*27, catalog_name = 'G_Type_e_0.5_B_1.csv', planet_epoch= epoch)
+                        output_dir = G_output, obs_time = observation_minutes, catalog_name = 'G_Type_e_0.5_B_1.csv', planet_epoch= epoch)
         print(hosts)
     
         
@@ -245,7 +247,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
-                        output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.05_B_1.csv', planet_epoch= epoch)
+                        output_dir = M_output, obs_time = observation_minutes, catalog_name = 'M_Type_e_0.05_B_1.csv', planet_epoch= epoch)
         print(hosts)
         
     planet_M = OML.Planet(1, None, 0.048, 0.2, B=1, orbit_length=1000, star = M_star)
@@ -256,7 +258,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
-                        output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.2_B_1.csv', planet_epoch= epoch)
+                        output_dir = M_output, obs_time = observation_minutes, catalog_name = 'M_Type_e_0.2_B_1.csv', planet_epoch= epoch)
         print(hosts)
     
     
@@ -268,7 +270,7 @@ def Run_Inverse_Cubic_Sim():
             lc, epoch = SPI.SPI_cubic_flare_injection(lc_dir_M, M_star, planet_M, sp_type = 'M', phases = x, model = model)
             flares, lengths = Flare.tier1(lc.flux, 3, injection = True)
             Flare.tier2(lc.time, lc.flux, lc.error, flares, lengths,chi_square_cutoff=20,  csv=False, host_name = str(219822564) + '_' + str(hosts), 
-                        output_dir = M_output, obs_time = lc_count*24*60*27, catalog_name = 'M_Type_e_0.5_B_1.csv', planet_epoch= epoch)
+                        output_dir = M_output, obs_time = observation_minutes, catalog_name = 'M_Type_e_0.5_B_1.csv', planet_epoch= epoch)
         print(hosts)
 
 

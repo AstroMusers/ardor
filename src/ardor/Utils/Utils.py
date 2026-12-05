@@ -13,10 +13,27 @@ import json
 from astropy.table import Table
 from astropy.io import ascii
 from ardor.Data_Query.Data_Query import Query_Transit_Solution, Query_Host_Params_TOI, Query_Planet_Parameters
+from ardor.Utils.tess_files import is_fast_tess_lightcurve
+from tdpy.formatting import round_to_significant_figures
 from tdpy.numerics import find_nearest, find_nearest_index, range_shift, rescale_range
+from tdpy.statistics import asymmetric_sample
+from tdpy.time_units import minutes_per_day
+from tdpy.time_series import gap_segment_boundaries, phase_from_epoch
 from tdpy.verbosity import print
 
+from tdpy.astro import tess_bjd_reference
+
 warnings.filterwarnings("ignore")
+
+
+from tdpy.numerics import normalize_by_median
+
+
+def normalize_flux_and_error(flux, flux_error):
+    """Normalize flux and uncertainty by the median flux."""
+    return normalize_by_median(flux), normalize_by_median(flux_error, flux)
+
+
 def Data_Transfer(source_file, output_file, ID_column_header, column_headers=[], output_dir = None, specifier_column = None):
     '''
     Transfer host parameters based on host name.
@@ -69,18 +86,6 @@ def Data_Transfer(source_file, output_file, ID_column_header, column_headers=[],
     elif output_dir != None:
         output_data.to_csv(output_dir, index=False)
 
-
-def asymmetric_sample(value, upper, lower):
-    upper = np.abs(upper)
-    lower = np.abs(lower)
-    check = np.random.random()
-    if check > 0.5:
-        change = np.abs(np.random.normal(loc = 0, scale = upper))
-        sample = value + change
-    elif check <= 0.5:
-        change = np.abs(np.random.normal(loc = 0, scale = lower))
-        sample = value - change
-    return sample
 
 def df_return(df, host, columns, planet = None):
     '''
@@ -170,18 +175,7 @@ def transfer_columns_between_files(
     return df_merged
 
 def round_to_sig_figs(number, sig_figs):
-    if number == 0:
-        return 0.0
-
-    # Determine the magnitude
-    magnitude = int(math.floor(math.log10(abs(number))))
-
-    # Calculate the scaling factor
-    factor = 10**(sig_figs - 1 - magnitude)
-
-    # Round and scale back
-    rounded_number = round(number * factor) / factor
-    return rounded_number
+    return round_to_significant_figures(number, sig_figs, scaled=True)
 
 def find_absolute_minimum_2d(arr):
     if not arr or not arr[0]:  # Handle empty or malformed arrays
@@ -300,7 +294,7 @@ def copy_output(work_dir, files_to_copy, destination_dir):
             print(f'File {file_name} does not exist in {work_dir}. Skipping.')
 
 def remove_duplicates(catalog_file, host_col_header='Host_ID', time_col_header='Epoch_BJD',
-                      time_threshold_days = 10 / (24 * 60)):
+                      time_threshold_days = 10 / int(minutes_per_day())):
     '''
     Identify and remove flares that occur within 10 minutes of each other in a catalog.
     Creates a new CSV file with duplicates removed.
@@ -392,6 +386,7 @@ def return_phases(catalog, host_name, host_col_header = 'Host_ID',
         'transit_phases', 'periastron_phases', and 'computed_periastron_phases', each containing a list of phases corresponding to the flare times.
 
     '''
+    print(f'Reading from {catalog}...')
     data = pd.read_csv(catalog, skiprows=[1])
     if TOI == True:
         planet_params = Query_Transit_Solution(host_name, table = 'toi')
@@ -405,9 +400,9 @@ def return_phases(catalog, host_name, host_col_header = 'Host_ID',
         transit_epoch = planet_params[planet]['transit_epoch']
         peri_epoch = planet_params[planet]['peri_epoch']
         comp_peri_epoch = planet_params[planet]['comp_peri_epoch']
-        transit_phases = (((times - transit_epoch + period/2) % period) / period).tolist()
-        peri_phases = (((times - peri_epoch+ period/2) % period) / period).tolist()
-        comp_peri_phases = (((times - comp_peri_epoch + period/2) % period) / period).tolist()
+        transit_phases = phase_from_epoch(times, period, transit_epoch).tolist()
+        peri_phases = phase_from_epoch(times, period, peri_epoch).tolist()
+        comp_peri_phases = phase_from_epoch(times, period, comp_peri_epoch).tolist()
         if (1-planet_params[planet]['e'])*planet_params[planet]['a'] > 0.1:
             continue
         phase_dict[str(planet)] = {'transit_phases': transit_phases, 'periastron_phases': peri_phases, 'computed_periastron_phases': comp_peri_phases, 'epochs_BJD': times.tolist()}

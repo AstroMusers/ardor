@@ -12,8 +12,8 @@ import numpy as np
 import os
 from ardor.Flares import aflare
 from ardor.Flares.aflare import exp_decay
-from ardor.Utils.planck_law import planck_law, planck_integrator
-from ardor.Utils.Utils import asymmetric_sample, copy_output
+from ardor.Utils.planck_law import flare_day_seconds, flare_energy_from_integral, nominal_flare_temperature_k, planck_law, planck_integrator
+from ardor.Utils.Utils import asymmetric_sample, copy_output, tess_bjd_reference
 from tdpy.numerics import find_nearest
 import astropy.io.ascii as ascii
 from astropy.table import Table
@@ -33,6 +33,15 @@ def clear_workingdir(working_dir):
     for file_name in files:
         file_path = os.path.join(working_dir, 'results', file_name)
         os.remove(file_path)
+
+def _nominal_flare_energy(params, stellar_temperature, stellar_radius):
+    time = np.linspace(0, 0.02, num=2000)  # [day]
+    flare_area = simpson(aflare.aflare(time, params), time)  # [day]
+    flare_temperature = nominal_flare_temperature_k()  # [K]
+    color_factor = planck_integrator(600e-6, 1000e-6, stellar_temperature) / planck_integrator(600e-6, 1000e-6, flare_temperature)
+    energy = flare_energy_from_integral(flare_temperature, flare_area, stellar_radius, color_factor, flare_day_seconds())  # [erg]
+    return time, flare_area, energy
+
 
 def flare_energy(params, Teff, R_stellar, uncertainty = False, param_lower = [0,0], param_upper = [0,0], Teff_unc=[0,0],
                  R_unc = [0,0], N = 1, N_samp = 1000):
@@ -64,13 +73,14 @@ def flare_energy(params, Teff, R_stellar, uncertainty = False, param_lower = [0,
         Upper uncertainties for the flare shape parameters used when
         ``uncertainty`` is ``True``.
     Teff_unc : list, optional
-        Lower and upper uncertainties on ``Teff``.
+        Upper and lower uncertainties on ``Teff``.
     R_unc : list, optional
-        Lower and upper uncertainties on ``R_stellar``.
+        Upper and lower uncertainties on ``R_stellar``.
     N : int, optional
         Number of flare components represented in ``params``. The uncertainty
         sampling branch currently handles explicit cases for ``N`` equal to 1,
-        2, or 3.
+        2, or 3. Each sampled flare shape is integrated on the same time grid
+        as the nominal model.
     N_samp : int, optional
         Number of Monte Carlo samples to draw when ``uncertainty`` is ``True``.
 
@@ -92,57 +102,32 @@ def flare_energy(params, Teff, R_stellar, uncertainty = False, param_lower = [0,
         raise ValueError("Parameter length does not match number of flares.")
     for flares in range(N):
         if uncertainty == False:
-            x = np.linspace(0, 0.02, num = 2000)
-            y = aflare.aflare(x, params)
-            flare_area = simpson(y, x)
-            color_factor = planck_integrator(600e-6, 1000e-6, Teff)/planck_integrator(600e-6, 1000e-6, 9000)
-            energy = (5.67e-8)*(9000**4)*(flare_area)*np.pi*(R_stellar*6.957e8*R_stellar*6.957e8)*color_factor*(1e7)*86400
+            x, flare_area, energy = _nominal_flare_energy(params, Teff, R_stellar)
             return energy
         if uncertainty == True:
-            x = np.linspace(0, 0.02, num = 2000)
-            y = aflare.aflare(x, params)
-            flare_area = simpson(y, x)
-            color_factor = planck_integrator(600e-6, 1000e-6, Teff)/planck_integrator(600e-6, 1000e-6, 9000)
-            energy = (5.67e-8)*(9000**4)*(flare_area)*np.pi*(R_stellar*6.957e8*R_stellar*6.957e8)*color_factor*(1e7)*86400
+            x, flare_area, energy = _nominal_flare_energy(params, Teff, R_stellar)
             samples = []
             for flare_samples in range(N_samp):
-                if N == 1:
-                    R_stellar_sample = asymmetric_sample(R_stellar, R_unc[0], R_unc[1])
-                    Teff_sample = asymmetric_sample(Teff, Teff_unc[0], Teff_unc[1])
-                    fwhm_sample = np.abs(asymmetric_sample(params[1], param_upper[0], param_lower[0]))
-                    ampl_sample = np.abs(asymmetric_sample(params[2], param_upper[1], param_lower[1]))
-                    y = aflare.aflare(x, [params[0], fwhm_sample, ampl_sample])
-                    flare_temp = np.random.normal(loc=9000, scale=500)
-                    flare_area = simpson(y, x)
-                    color_factor = planck_integrator(600e-6, 1000e-6, Teff_sample)/planck_integrator(600e-6, 1000e-6, flare_temp)
-                    energy_sample = (5.67e-8)*(flare_temp**4)*(flare_area)*np.pi*(R_stellar_sample*6.957e8*R_stellar_sample*6.957e8)*color_factor*(1e7)*86400
-                    samples.append(energy_sample)
-                if N == 2:
-                    R_stellar_sample = asymmetric_sample(R_stellar, R_unc[0], R_unc[1])
-                    Teff_sample = asymmetric_sample(Teff, Teff_unc[0], Teff_unc[1])
-                    fwhm1_sample = asymmetric_sample(params[1], param_upper[0], param_lower[0])
-                    ampl1_sample = asymmetric_sample(params[2], param_upper[1], param_lower[1])
-                    fwhm2_sample = asymmetric_sample(params[3], param_upper[2], param_lower[2])
-                    ampl2_sample = asymmetric_sample(params[4], param_upper[3], param_lower[3])
-                    y = aflare.aflare(x, [params[0], fwhm1_sample, ampl1_sample, params[3], fwhm2_sample, ampl2_sample])
-                    flare_temp = np.random.normal(loc=9000, scale=500)
-                    color_factor = planck_integrator(600e-6, 1000e-6, Teff_sample)/planck_integrator(600e-6, 1000e-6, flare_temp)
-                    energy_sample = (5.67e-8)*(flare_temp**4)*(flare_area)*np.pi*(R_stellar_sample*6.957e8*R_stellar_sample*6.957e8)*color_factor*(1e7)*86400
-                    samples.append(energy_sample)
-                if N == 3:
-                    R_stellar_sample = asymmetric_sample(R_stellar, R_unc[0], R_unc[1])
-                    Teff_sample = asymmetric_sample(Teff, Teff_unc[0], Teff_unc[1])
-                    fwhm1_sample = asymmetric_sample(params[1], param_upper[0], param_lower[0])
-                    ampl1_sample = asymmetric_sample(params[2], param_upper[1], param_lower[1])
-                    fwhm2_sample = asymmetric_sample(params[3], param_upper[2], param_lower[2])
-                    ampl2_sample = asymmetric_sample(params[4], param_upper[3], param_lower[3])
-                    fwhm3_sample = asymmetric_sample(params[5], param_upper[4], param_lower[4])
-                    ampl3_sample = asymmetric_sample(params[6], param_upper[5], param_lower[5])
-                    y = aflare.aflare(x, [params[0], fwhm1_sample, ampl1_sample, params[3], fwhm2_sample, ampl2_sample, params[6], fwhm3_sample, ampl3_sample])
-                    flare_temp = np.random.normal(loc=9000, scale=500)
-                    color_factor = planck_integrator(600e-6, 1000e-6, Teff_sample)/planck_integrator(600e-6, 1000e-6, flare_temp)
-                    energy_sample = (5.67e-8)*(flare_temp**4)*(flare_area)*np.pi*(R_stellar_sample*6.957e8*R_stellar_sample*6.957e8)*color_factor*(1e7)*86400
-                    samples.append(energy_sample)
+                if N not in (1, 2, 3):
+                    continue
+                R_stellar_sample = asymmetric_sample(R_stellar, R_unc[0], R_unc[1])
+                Teff_sample = asymmetric_sample(Teff, Teff_unc[0], Teff_unc[1])
+                sampled_parameters = []
+                for component in range(N):
+                    offset = 2 * component
+                    fwhm_sample = asymmetric_sample(params[3 * component + 1], param_upper[offset], param_lower[offset])
+                    if N == 1:
+                        fwhm_sample = np.abs(fwhm_sample)
+                    ampl_sample = asymmetric_sample(params[3 * component + 2], param_upper[offset + 1], param_lower[offset + 1])
+                    if N == 1:
+                        ampl_sample = np.abs(ampl_sample)
+                    sampled_parameters.extend((params[3 * component], fwhm_sample, ampl_sample))
+                y = aflare.aflare(x, sampled_parameters)
+                flare_temp = np.random.normal(loc=nominal_flare_temperature_k(), scale=500)
+                flare_area = simpson(y, x)
+                color_factor = planck_integrator(600e-6, 1000e-6, Teff_sample)/planck_integrator(600e-6, 1000e-6, flare_temp)
+                energy_sample = flare_energy_from_integral(flare_temp, flare_area, R_stellar_sample, color_factor, flare_day_seconds())
+                samples.append(energy_sample)
             samples = sorted(samples)
             return energy, -np.abs(energy - samples[int(N_samp*0.32)]), np.abs(energy - samples[int(N_samp*0.68)])
 
@@ -516,26 +501,31 @@ def save_params_to_csv(host_name, flare_number, params, dlogZ, output_dir, energ
         None. Writes data to CSV file.
     """
     N_flares = len(params)
+    print(f"Reading from {os.path.join(output_dir, 'Tier_3_Flare_Params.csv')}...")
     try:
         data = pd.read_csv(os.path.join(output_dir, 'Tier_3_Flare_Params.csv'), header=None)
     except FileNotFoundError:
         file_name = output_dir + '/Tier_3_Flare_Params.csv'
+        print(f"Writing to {file_name}...")
         with open(output_dir + '/Tier_3_Flare_Params.csv', "a") as f:
             f.write('Host_ID,Sector,Flare_#,Epoch_TESS,Epoch_BJD,Epoch_errl,Epoch_erru,Amplitude,Amplitude_errl,Amplitude_erru,FWHM,FWHM_errl,FWHM_erru,Energy,Energy_errl,Energy_erru,Outburst,dlogZ,Cum_Obs_Time,Cadence\n')
-            f.write('--,--,--,[BJD],[d],[d],[rel. flux],[rel. flux],[rel. flux],[d],[d],[d],[erg],[erg],[erg],--,--,[min],--\n')
+            f.write('--,--,--,[d],[BJD],[d],[d],[rel. flux],[rel. flux],[rel. flux],[d],[d],[d],[erg],[erg],[erg],--,--,[min],--\n')
     for idx in range(N_flares):
-        TESS_BJD = params[idx]['epoch_BJD'][0] - 2457000
+        TESS_BJD = params[idx]['epoch_BJD'][0] - tess_bjd_reference()
         if fast == False:
             ZZ = np.column_stack((host_name, sector, flare_number,TESS_BJD, params[idx]['epoch_BJD'][0], params[idx]['epoch_BJD'][1], params[idx]['epoch_BJD'][2],
                                 params[idx]['amplitude'][0], params[idx]['amplitude'][1], params[idx]['amplitude'][2],
                                 params[idx]['fwhm'][0], params[idx]['fwhm'][1], params[idx]['fwhm'][2], energy[0], energy[1], energy[2], idx, dlogZ, cum_obs_time, '2-min'))
         if fast == True:
-            ZZ = np.column_stack((host_name, sector,TESS_BJD, flare_number,params[idx]['epoch_BJD'][0], params[idx]['epoch_BJD'][1], params[idx]['epoch_BJD'][2],
+            ZZ = np.column_stack((host_name, sector,flare_number, TESS_BJD,params[idx]['epoch_BJD'][0], params[idx]['epoch_BJD'][1], params[idx]['epoch_BJD'][2],
                                 params[idx]['amplitude'][0], params[idx]['amplitude'][1], params[idx]['amplitude'][2],
                                 params[idx]['fwhm'][0], params[idx]['fwhm'][1], params[idx]['fwhm'][2], energy[0], energy[1], energy[2], idx, dlogZ, cum_obs_time, '20-sec'))
+        print(f"Writing to {output_dir + '/Tier_3_Flare_Params.csv'}...")
         with open(output_dir + '/Tier_3_Flare_Params.csv', "a") as f:
             np.savetxt(f, ZZ, delimiter=",", fmt='%s')
-def param_unpacker(allesclass, time_const = 2457000, N = 1):
+
+
+def param_unpacker(allesclass, time_const = tess_bjd_reference(), N = 1):
     params = []
     for flares in range(N):
         t = allesclass.posterior_params_median[f'flare_tpeak_{flares+1}']

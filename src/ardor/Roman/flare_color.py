@@ -25,10 +25,16 @@ except ImportError:
     get_spectrum = None
 
 from ardor.Flares.aflare import aflare1, aflare
+from ardor.Utils.Utils import normalize_flux_and_error
 from scipy.interpolate import make_interp_spline
+from tdpy.astro import circular_aperture_area
+from tdpy.numerics import find_nearest_index
+from tdpy.time_units import minutes_per_day
 from pathlib import Path
 import os
 from ardor.paths import get_repository_path
+
+from tdpy.exoplanet import unwrapped_orbital_angle
 
 DEFAULT_ROMAN_RATIO_DIR = get_repository_path() / "catalogs"
 DEFAULT_VEGA_PATH = get_repository_path() / "catalogs" / "alpha_lyr_stis_011.fits"
@@ -135,7 +141,7 @@ def observe_spectrum_flux(
     vegaspec = syn.SourceSpectrum.from_file(str(resolved_vega_path))
     normalized_spectrum = spectrum.normalize(normalize_mag, band=normalize_band, vegaspec=vegaspec)
 
-    telescope_area = np.pi * (telescope_diameter / 2) ** 2
+    telescope_area = circular_aperture_area(telescope_diameter)
     for filter_name in filter_names:
         bandpass = ROMAN_FILTERS[filter_name]
         if extinction_curve is not None:
@@ -159,7 +165,7 @@ def create_syn_lc(
     duration=3,
     spot_amplitude=0.0,
     spot_period_days=None,
-    spot_phase=None, normalize = False
+    spot_phase=None, normalize = False, rng=None
 ):
     """
     Parameters
@@ -174,25 +180,29 @@ def create_syn_lc(
     spot_phase : float or None
         Initial phase offset in radians. If None, a random phase in [0, 2π)
         is drawn from the RNG.
+    rng : numpy.random.Generator or None
+        Random generator to use. None retains NumPy's global random state.
     """
     lcs = []
     errs = []
-    time = np.arange(0, duration, cadence / (60 * 24))
+    random = np.random if rng is None else rng
+    time = np.arange(0, duration, cadence / int(minutes_per_day()))
     for idx, flux in enumerate(flux_arrays):
         flux_val = flux.value if hasattr(flux, "value") else float(flux)
         flux_err_val = flux_errs[idx].value if hasattr(flux_errs[idx], "value") else float(flux_errs[idx])
-        flux_array = np.random.normal(loc=flux_val, scale=flux_err_val, size=len(time))
+        flux_array = random.normal(loc=flux_val, scale=flux_err_val, size=len(time))
 
         if spot_amplitude > 0.0:
-            period_min = (np.random.uniform(1.0, 30.0) if spot_period_days is None else float(spot_period_days)) * 24.0 * 60.0
-            phase = np.random.uniform(0.0, 2.0 * np.pi) if spot_phase is None else float(spot_phase)
-            spot_signal = spot_amplitude * flux_val * np.sin(2.0 * np.pi * time / period_min + phase)
+            period_days = random.uniform(1.0, 30.0) if spot_period_days is None else float(spot_period_days)
+            phase = random.uniform(0.0, 2.0 * np.pi) if spot_phase is None else float(spot_phase)
+            spot_signal = spot_amplitude * flux_val * np.sin(unwrapped_orbital_angle(time, period_days) + phase)
             flux_array += spot_signal
         lcs.append(flux_array)
         errs.append(flux_err_val * np.ones_like(flux_array))
     if normalize:
-        lcs_norm = [lc / np.median(lc) for lc in lcs]
-        errs_norm = [err / np.median(lc) for lc, err in zip(lcs, errs)]
+        normalized = [normalize_flux_and_error(lc, err) for lc, err in zip(lcs, errs)]
+        lcs_norm = [values[0] for values in normalized]
+        errs_norm = [values[1] for values in normalized]
         return time, lcs_norm, errs_norm
     return time, lcs, errs
 
@@ -208,6 +218,7 @@ def inject_random_flares(
     t_peaks_days=None,
     fwhms_days=None,
     amplitudes_frac=None,
+    rng=None,
 ):
     """
     Inject one or more synthetic flare events into one or multiple light curves.
@@ -217,19 +228,20 @@ def inject_random_flares(
     time : array-like
         Time array in days. All input flux arrays must match this length.
     flux_arrays : array-like or sequence of array-like
-        One flux array or a list/tuple of flux arrays sampled on ``time``.
-        Each channel is injected independently using the same flare event times
-        and widths, then scaled by ``flux_ratios``.
+        One flux array or up to three arrays sampled on ``time``, ordered as
+        F146, F087, and F213. The channels share flare event times and widths.
     n_flares : int, optional
         Number of flares to inject when ``behavior='random'``. Ignored when
         ``behavior='set'`` (in that case it is inferred from provided arrays).
     upsample_factor : int, optional
         Temporal upsampling factor used to build a smooth flare model.
-    ratio_params : list of [temperature, fraction], optional
-        Parameters defining the flare amplitude ratios for each channel.
-        Each element should be a list or tuple with two values:
-        [temperature, E(B-V)]. If a single element is provided, it is
-        used for all channels.
+    ratio_params : dict, optional
+        ``Teff`` and ``EBV`` values used to select the band-to-F146 flare
+        excess-flux ratios from the supplied grids.
+    base_fluxes : sequence of float, optional
+        Reference quiescent fluxes in F146, F087, and F213 order. Secondary-band
+        fractional amplitudes are scaled by the reference flux ratios and then
+        multiplied by the corresponding input light curve's median.
     behavior : {'random', 'set'}
         'random' – draw flare parameters stochastically (default).
         'set'    – use the explicitly provided t_peaks_days, fwhms_days, and
@@ -240,8 +252,11 @@ def inject_random_flares(
         Full-width at half-maximum in days for each flare.
         Required when behavior='set'.
     amplitudes_frac : array-like, optional
-        Flare amplitude as a fraction of the per-channel baseline flux for
-        each flare. Required when behavior='set'.
+        Flare amplitude as a fraction of the F146 baseline for each flare.
+        Required when behavior='set'.
+    rng : numpy.random.Generator or None
+        Random generator to use for random events. None retains NumPy's global
+        random state. A single-channel injection does not need ratio tables.
 
     Returns
     -------
@@ -259,17 +274,24 @@ def inject_random_flares(
         Flare-only models evaluated on ``smooth_time``, one per channel after
         applying ``flux_ratios``.
     """
+    if not isinstance(flux_arrays, (list, tuple)):
+        flux_arrays = [flux_arrays]
+    if len(flux_arrays) > 3:
+        raise ValueError("At most three channels are supported: F146, F087, and F213.")
     ratios = {}
-    for band in ("F087", "F213"):
-        table = pd.read_csv(get_data_file(f"{band}.csv"), index_col=0)
-        ebv_vals = np.array(table.columns, dtype=float)
+    bands = ("F087", "F213")[:max(0, len(flux_arrays) - 1)]
+    for band in bands:
+        grid_path = get_data_file(f"{band}.csv")
+        print(f"Reading from {grid_path}...")
+        table = pd.read_csv(grid_path, index_col=0)
+        ebv_vals = np.array([str(column).removeprefix("EBV_") for column in table.columns], dtype=float)
         teff_vals = np.array(table.index, dtype=float)
-        teff_idx = (np.abs(teff_vals - ratio_params["Teff"])).argmin()
-        ebv_idx = (np.abs(ebv_vals - ratio_params["EBV"])).argmin()
+        teff_idx = find_nearest_index(teff_vals, ratio_params["Teff"])
+        ebv_idx = find_nearest_index(ebv_vals, ratio_params["EBV"])
         ratios[band] = table.iloc[teff_idx, ebv_idx]
     print(ratios)
-    F087_ratio = ratios["F087"]
-    F213_ratio = ratios["F213"]
+    F087_ratio = ratios.get("F087")
+    F213_ratio = ratios.get("F213")
     behavior = behavior.lower()
     if behavior not in ("random", "set"):
         raise ValueError("behavior must be 'random' or 'set'")
@@ -303,18 +325,20 @@ def inject_random_flares(
 
     flare_events = []
     if behavior == "random":
-        try:
+        if rng is None:
             from ardor.Pipeline_Completeness.Injection_Recovery import amp_log_normal, FWHM_uniform
-        except ImportError:
+            random = np.random
+        else:
             def amp_log_normal():
-                return np.random.lognormal(np.log(0.025), sigma=np.log(4.33924339))
+                return rng.lognormal(np.log(0.025), sigma=np.log(4.33924339))
             def FWHM_uniform():
-                return np.random.uniform(0.0005, 0.041)
+                return rng.uniform(0.0005, 0.041)
+            random = rng
 
         for _ in range(n_flares):
             flare_events.append(
                 {
-                    "t_peak_day": np.random.uniform(np.min(time), np.max(time)),
+                    "t_peak_day": random.uniform(np.min(time), np.max(time)),
                     "fwhm_day": FWHM_uniform(),
                     "amplitude_frac": amp_log_normal(),
                 }
@@ -347,15 +371,16 @@ def inject_random_flares(
         baseline = float(np.median(flux_array))
         flare_params = []
         for event in flare_events:
-            if idx == 0:  # F087
-                flux_ratio = 1
-                amplitude = baseline * event["amplitude_frac"]
-            if idx == 1:  # F087
-                flux_ratio = F087_ratio
-                amplitude = compute_new_flare_amp(amplitude, flux_ratio, base_fluxes[0], base_fluxes[1])
-            if idx == 2:
-                flux_ratio = F213_ratio
-                amplitude = compute_new_flare_amp(amplitude, flux_ratio, base_fluxes[0], base_fluxes[2])
+            fractional_amplitude = event["amplitude_frac"]
+            if idx == 1:
+                fractional_amplitude = compute_new_flare_amp(
+                    fractional_amplitude, F087_ratio, base_fluxes[0], base_fluxes[1]
+                )
+            elif idx == 2:
+                fractional_amplitude = compute_new_flare_amp(
+                    fractional_amplitude, F213_ratio, base_fluxes[0], base_fluxes[2]
+                )
+            amplitude = baseline * fractional_amplitude
             flare_params.append(
                 {
                     "t_peak_day": event["t_peak_day"],
@@ -416,7 +441,7 @@ def export_blackbody_ratio_grid_csv(
     extinct = np.arange(0, 10 + extinct_step, extinct_step, dtype=float)
     reference_band = stsyn.band("roman, wfi, f146")
     reference_mag = 19.0 * u.ABmag
-    telescope_area = np.pi * (2.4 * u.m / 2) ** 2
+    telescope_area = circular_aperture_area(2.4 * u.m)
     reddening_law = syn.ReddeningLaw.from_extinction_model("mwdense")
 
     # Create 2D grid: rows are temperatures, columns are E(B-V) values
@@ -452,11 +477,12 @@ def export_blackbody_ratio_grid_csv(
     with open(csv_path, "w", newline="") as handle:
         writer = csv.writer(handle)
         # Header row: Teff_K followed by E(B-V) values
-        header = ["Teff_K"] + [f"EBV_{ebv:.1f}" for ebv in extinct]
+        header = ["Teff_K"] + [f"EBV_{float(ebv)!r}" for ebv in extinct]
         writer.writerow(header)
         # Data rows: temperature followed by F087/F146 ratios for each E(B-V)
         for i, teff in enumerate(temperatures):
-            row = [int(teff)] + ratio_grid[i, :].tolist()
+            temperature = float(teff)
+            row = [int(temperature) if temperature.is_integer() else temperature] + ratio_grid[i, :].tolist()
             writer.writerow(row)
 
 def create_color_obs(time, flux_f146, flux_f087, flux_f213, phase):

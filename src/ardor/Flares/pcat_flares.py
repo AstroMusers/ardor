@@ -8,6 +8,8 @@ from pathlib import Path
 import numpy as np
 
 from ardor.paths import get_repository_path
+from tdpy.angles import arcseconds_to_radians
+from tdpy.statistics import has_nonpositive_adjacent_difference, median_spacing, percentile_triplet
 from tdpy.verbosity import print
 
 
@@ -37,7 +39,7 @@ class PCATFlareFit:
 def _time_bin_edges(time_days: np.ndarray) -> tuple[np.ndarray, float]:
     from tdpy.numerics import midpoint_bin_edges
 
-    if np.any(np.diff(time_days) <= 0.0):
+    if has_nonpositive_adjacent_difference(time_days):
         raise ValueError("time_days must be strictly increasing")
     edges = midpoint_bin_edges(time_days)
     offset = 1.0 - edges[0]  # [day], keeps PCAT's log-grid time axis positive
@@ -61,7 +63,7 @@ def _flare_fit_configuration(time_days, flux, uncertainty, baseline_flux=None):
     bin_edges, time_offset = _time_bin_edges(time_days)
     bin_widths = np.diff(bin_edges)
     time_span = float(bin_edges[-1] - bin_edges[0])  # [day]
-    cadence = float(np.median(np.diff(time_days)))  # [day]
+    cadence = float(median_spacing(time_days))  # [day]
     if baseline_flux is None:
         baseline_flux = float(np.quantile(flux, 0.2))
     baseline_flux = float(baseline_flux)
@@ -121,7 +123,7 @@ def fit_variable_flares_pcat(
 
     try:
         from pcat import sampling
-        from pcat.time_series import evaluate_flare_profile, retr_dictpropelemtmpl
+        from pcat.time_series import evaluate_flare_profile, template_birth_proposal_from_counts
     except ImportError as exception:
         raise ImportError(
             "PCAT fitting requires the optional Ardor extra: pip install -e '.[pcat]'"
@@ -176,9 +178,9 @@ def fit_variable_flares_pcat(
         rise_time=rise_template,
         decay_time=decay_template,
     )
-    birth_proposal = retr_dictpropelemtmpl(
-        observed_counts - baseline_counts,
-        np.maximum(observed_counts, 1.0),
+    birth_proposal = template_birth_proposal_from_counts(
+        observed_counts,
+        baseline_counts,
         unit_profiles.T * count_scale[None, :],
         *limits["flux"],
         index_position=1,
@@ -207,7 +209,7 @@ def fit_variable_flares_pcat(
             "listnamediff": ["back0000"],
         },
         limtparaelem=limits,
-        maxmgangdata=100.0 / (3600.0 * 180.0 / np.pi),  # [rad], unused for time-series data
+        maxmgangdata=arcseconds_to_radians(100.0),  # [rad], unused for time-series data
         anlytype="spec",
         fittminmnumbelempop0=0,
         fittmaxmnumbelempop0=max_flares,
@@ -318,4 +320,4 @@ def posterior_flux_quantiles(fit: PCATFlareFit) -> np.ndarray:
     """Return 16th, 50th, and 84th percentile model fluxes at each cadence."""
 
     models = np.asarray(fit.posterior.listpostcntpmodl, dtype=float)[:, :, 0, 0]
-    return np.percentile(models / fit.count_scale[None, :], [16.0, 50.0, 84.0], axis=0)
+    return percentile_triplet(models / fit.count_scale[None, :], axis=0)

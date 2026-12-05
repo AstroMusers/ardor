@@ -7,7 +7,7 @@ from matplotlib import pyplot as plt
 from scipy.ndimage import gaussian_filter1d
 from scipy.interpolate import CubicSpline, interp1d
 from scipy.integrate import quad
-from ardor.Utils.planck_law import planck_integrator
+from ardor.Utils.planck_law import nominal_flare_temperature_k, planck_integrator
 from ardor.paths import get_data_path
 from pathlib import Path
 from tdpy.verbosity import print
@@ -34,7 +34,7 @@ def run_flare_area_analysis(radius_file=None, flare_file=None):
     # Use actual radius bounds from data to avoid NaNs from extrapolation
     x_grid = np.linspace(np.min(rad), np.max(rad), 1000)
     pdf_vals = function(x_grid)
-    color_factor = planck_integrator(600e-6, 1000e-6, 3550)/planck_integrator(600e-6, 1000e-6, 9000)
+    color_factor = planck_integrator(600e-6, 1000e-6, 3550)/planck_integrator(600e-6, 1000e-6, nominal_flare_temperature_k())
     cdf = np.cumsum(pdf_vals)
     cdf /= cdf[-1]  # Normalize CDF to range [0, 1]
     inv_cdf = interp1d(cdf, x_grid, bounds_error=False, fill_value=(x_grid[0], x_grid[-1]))

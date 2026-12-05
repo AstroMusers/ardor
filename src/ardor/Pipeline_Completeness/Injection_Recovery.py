@@ -8,10 +8,13 @@ Created on Sun Nov 12 09:35:59 2023
 
 import ardor.Flares.aflare as af
 import ardor.Flares.Flare as Flare
+from ardor.Flares.flare_rates import nonflaring_probability_per_two_minute_cadence
+from ardor.Utils.tess_files import is_fast_tess_lightcurve
 from tdpy.numerics import find_nearest
 import numpy as np
 import os
 from scipy.integrate import simpson
+from scipy.optimize import linear_sum_assignment
 import time as timer
 import warnings
 import pandas as pd
@@ -34,6 +37,11 @@ def FWHM_uniform():
 
 
 def Flare_Injection(light_curve, sp_type = 'M', flare_type='Flaring', fast=False, detrend = True, rates = True,PR = False, sigma = 3, chi_sq = 1):
+    """Inject flares, preserving the legacy random sequence for long light curves.
+
+    Rate-based events are sampled before the final 200 cadences, and their
+    injection windows are truncated at the light-curve boundaries.
+    """
     location_list = []
     ## Approximate flare rate per 2 minute cadence of flaring M/F stars (~0.5 flares/day)
     if flare_type == 'Flaring':
@@ -47,7 +55,7 @@ def Flare_Injection(light_curve, sp_type = 'M', flare_type='Flaring', fast=False
             rate = 1.19e-4
     ## Poor statistics on this, but G type stars flare ~2e-5 per 2 minute cadence
     elif flare_type == 'Not Flaring':
-        rate = 2.78e-8
+        rate = nonflaring_probability_per_two_minute_cadence()
     ## Adjust times for 20s cadence
     if fast == True:
         rate /= 6
@@ -59,7 +67,8 @@ def Flare_Injection(light_curve, sp_type = 'M', flare_type='Flaring', fast=False
         error = lc.error
     ## Iterate over the time scale of the light curve
     flares = 0
-    location_list = [500*i + x for i, x in enumerate(sorted(np.random.choice(range(200, len(data)-7500), 15)))]
+    if not rates or len(data) > 7700:
+        location_list = [500*i + x for i, x in enumerate(sorted(np.random.choice(range(200, len(data)-7500), 15)))]
     inject_location_index = []
     flare_inject_dict_T1 = dict()
     flare_inject_dict_T2 = dict()
@@ -70,16 +79,18 @@ def Flare_Injection(light_curve, sp_type = 'M', flare_type='Flaring', fast=False
             if flare_rate >= flare_check:
                 location = interval
                 counter = 0
-                sample_baseline = data[location-300:location+300]
+                start_index = max(0, location - 300)
+                end_index = min(len(time), location + 300)
+                sample_baseline = data[start_index:end_index]
                 baseline_error = np.std(sample_baseline)
                 if np.isnan(baseline_error) == True:
                     continue
                 normalized_sample = sample_baseline
                 FWHM = FWHM_uniform()
                 amp = amp_log_normal()
-                flare_inject = af.aflare1(time[location-300:location+300], time[location], FWHM, amp)
+                flare_inject = af.aflare1(time[start_index:end_index], time[location], FWHM, amp)
                 normalized_sample_inject = normalized_sample + flare_inject
-                data[location-300:location+300] = normalized_sample_inject
+                data[start_index:end_index] = normalized_sample_inject
                 location_list.append(location)
                 flares += 1
                 integral = simpson(af.aflare1(time, time[location], FWHM, amp), x=time)
@@ -138,9 +149,9 @@ def Injection_Recovery(input_dir, output_dir, star_type = 'G', rate = False, old
                 for folders in a:
                     t1 = timer.time()
                     lc, flare_inject_dict_T1, flare_inject_dict_T2 = Flare_Injection(input_dir + '/' + M_dwarves + '/' + folders, rates = rate, sp_type = star_type)
-                    if folders.endswith('a_fast-lc.fits') == True:
+                    if is_fast_tess_lightcurve(folders) == True:
                         continue
-                    elif folders.endswith('a_fast-lc.fits') == False:
+                    elif is_fast_tess_lightcurve(folders) == False:
                         fast = False
                     t2 = timer.time()
                     tier0_tau.append(t2-t1)
@@ -324,9 +335,9 @@ def Precision_Recall(input_dir, output_dir, sigma_list, chi_set, star_type = 'G'
                 for folders in a:
                     t1 = timer.time()
                     lc, flare_inject_dict_T1, flare_inject_dict_T2 = Flare_Injection(input_dir + '/' + M_dwarves + '/' + folders, rates = rate, sp_type = star_type, PR = True, sigma = sigma, chi_sq = 10)
-                    if folders.endswith('a_fast-lc.fits') == True:
+                    if is_fast_tess_lightcurve(folders) == True:
                         continue
-                    elif folders.endswith('a_fast-lc.fits') == False:
+                    elif is_fast_tess_lightcurve(folders) == False:
                         fast = False
                     t2 = timer.time()
                     tier0_tau.append(t2-t1)
@@ -428,6 +439,7 @@ def Precision_Recall(input_dir, output_dir, sigma_list, chi_set, star_type = 'G'
                 continue
 
 def Tier2_PR_Test(input_dir, output_dir, chi_list, epoch_list):
+    """Append precision and recall, using NaN when a denominator is zero."""
     files = os.listdir(input_dir)
     precision = []
     recall = []
@@ -437,42 +449,36 @@ def Tier2_PR_Test(input_dir, output_dir, chi_list, epoch_list):
         FN = 0
         for num, data in enumerate(files):
 
-            if data.endswith('a_fast-lc.fits') == True:
+            if is_fast_tess_lightcurve(data) == True:
                 fast = True
-            elif data.endswith('a_fast-lc.fits') == False:
+            elif is_fast_tess_lightcurve(data) == False:
                 fast = False
             lc = Flare.tier0(input_dir + '/' + data)
             new_epochs = []
             for epochs in epoch_list:
                 if epochs > np.min(lc.time) and epochs < np.max(lc.time):
                     new_epochs.append(epochs)
-            test_flare_list_T2 = dict()
-            for epochs in new_epochs:
-                test_flare_list_T2[epochs] = (1, 0, 2.5, chi)
-            flares, lengths = Flare.tier1(lc.detrended_flux, 2.5, fast = fast)
-            flare_events_T2 = Flare.tier2(lc.time, lc.detrended_flux, lc.error, flares, lengths, chi_square_cutoff = chi, host_name = 'My_Host', csv = False, injection= True)
-            remove_list = []
-            for index, events in enumerate(flare_events_T2):
-                for epochs in new_epochs:
-                    if np.abs(lc.time[events]-epochs) < 0.01:
-                        test_flare_list_T2[epochs] = (1, 1, 2.5, chi)
-                        remove_list.append(index)
-                        break
-            non_library_list = [i for j, i in enumerate(flare_events_T2) if j not in remove_list]
-            for index in non_library_list:
-                test_flare_list_T2[lc.time[index]] = (0, 1, 2.5, chi)
-            for keys in test_flare_list_T2.keys():
-                flare = test_flare_list_T2[keys]
-                if flare[0] == 1 and flare[1] == 1:
-                    TP += 1
-                if flare[0] == 0 and flare[1] == 1:
-                    FP += 1
-                if flare[0] == 1 and flare[1] == 0:
-                    FN += 1
-            print(len(test_flare_list_T2))
+            new_epochs = list(dict.fromkeys(new_epochs))
+            flares = Flare.tier1(lc.time, lc.detrended_flux, 2.5, fast = fast)
+            _, results = Flare.tier2(lc, flares.index, flares.length, chi_square_cutoff = chi,
+                                     output_dir = None, host_name = 'My_Host', csv = False)
+            flare_events_T2 = results['event_index']
+            matched = 0
+            if flare_events_T2 and new_epochs:
+                distances = np.abs(np.asarray(lc.time)[flare_events_T2, None] - np.asarray(new_epochs))
+                valid = distances < 0.01
+                costs = np.where(valid, distances / (0.01 * (len(flare_events_T2) + 1)), 2.)
+                costs = np.column_stack((costs, np.ones((len(flare_events_T2), len(flare_events_T2)))))
+                rows, columns = linear_sum_assignment(costs)
+                matched = sum(column < len(new_epochs) and valid[row, column]
+                              for row, column in zip(rows, columns))
+            TP += matched
+            FP += len(flare_events_T2) - matched
+            FN += len(new_epochs) - matched
+            print(len(new_epochs) + len(flare_events_T2) - matched)
         print(TP, FP, FN, chi)
-        precision.append(TP/(TP+FP))
-        recall.append(TP/(FN+TP))
+        precision.append(TP/(TP+FP) if TP+FP else np.nan)
+        recall.append(TP/(FN+TP) if FN+TP else np.nan)
         print(precision, recall)
         Z = np.stack((precision, recall))
         Z = np.transpose(Z)

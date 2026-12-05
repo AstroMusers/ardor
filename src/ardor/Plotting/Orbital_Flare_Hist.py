@@ -17,7 +17,10 @@ import matplotlib.cm as cm
 import matplotlib.colors as colors
 import os
 from ardor.Utils.Utils import return_phases
+from ardor.SPI_Forward_Models.Orbit_Model_Library import r_orbit, rounded_astronomical_unit_m, rounded_gravitational_constant_si, rounded_solar_mass_kg
 from ardor.Data_Query.Data_Query import Query_Host_Params, Query_Planet_Parameters
+from tdpy.astro import days_to_seconds
+from tdpy.exoplanet import semimajor_axis_from_gravitational_parameter
 
 # Configure default font to Latin Modern Roman
 font_path = '/ugrad/whitsett.n/fonts/latin-modern-roman/lmroman10-regular.otf'
@@ -146,9 +149,14 @@ def St_Polar_Flare_Plot(
     plt.show()
 
 def orbit_pos(e,a,theta):
-    return a*(1-e**2)/(1+e*np.cos(theta + np.pi))
+    return r_orbit(a, e, theta + np.pi)
 def a_from_period(R, period):
-    return (((period*24*60*60)**2*6.67e-11*(1.989e30)*(R)**(5/4))/(4*np.pi**2))**(1/3)/(1.496e11)
+    period_seconds = days_to_seconds(period, via_minutes=True)  # [s]
+    axis = semimajor_axis_from_gravitational_parameter(
+        rounded_gravitational_constant_si(), period_seconds, period_squared_first=True,
+        parameter_factors=(rounded_solar_mass_kg(), R**(5/4)),
+    )
+    return axis / rounded_astronomical_unit_m()
 def Polar_Flare_Plot(flare_phases, e = 0.01, a = 0.065, omega_p = 0, title = "Title", star_rad = 1, peri_err = None,
                      star_teff = 4000, transit = False, save_dir = None, alfven=[0.1, 0.025, 0.025], 
                      TOI = False, emax = 0, roche = [], dynamic_lim = False, legend = False,bottom_text_list=None, alfven_bool = None,

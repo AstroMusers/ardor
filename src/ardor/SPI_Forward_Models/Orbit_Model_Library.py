@@ -11,7 +11,17 @@ import pandas as pd
 from astropy import constants as c
 from scipy.optimize import root_scalar
 from scipy.optimize import newton
+from tdpy.angles import unit_circle_ordinate
+from tdpy.astro import (nominal_solar_radius_cm, rounded_astronomical_unit_m,
+                        rounded_gravitational_constant_si, rounded_parsec_cm,
+                        rounded_solar_mass_g, rounded_solar_mass_kg, seconds_per_day)
+from tdpy.exoplanet import orbital_separation
+from tdpy.exoplanet import orbital_period_from_gravitational_parameter as _orbital_period_kernel
+from tdpy.dynamics import angular_frequency_from_period, elliptical_axis_ratio
 from tdpy.numerics import find_nearest
+from tdpy.statistics import quantile_triplet
+from tdpy.stellar_magnetism import stellar_wind_estimate
+from tdpy.time_units import minutes_per_day
 ##This defines the stellar parameters relevant in a magnetic star-planet induced flare.
 ##The parameters are mass (in solar masses), distance (in parsecs), luminosity
 ##(in log(L_{solar})), spectral class (O,B,A,F,G,K,M), and optional parameters are
@@ -42,7 +52,8 @@ from tdpy.numerics import find_nearest
 ##a 1/4 power law with respect to eta, which is scaled to the Sun's Alfven
 ##surface of 18.8 solar radii. The Alfven surface is given in AU.
 class Star:
-    def __init__(self, mass, dist, radius=None, age=None, p_rot=None, B=None, err = False, alfven = None):
+    def __init__(self, mass, dist, radius=None, age=None, p_rot=None, B=None, err = False, alfven = None,
+                 wind_profile="ardor_legacy", alfven_prescription="ardor_legacy", rng=None):
         """
         The `Star` class initializes with basic physical parameters found on, e.g., the Exoplanet Archive
         and generates the predicted polar magnetic field strength as well as the median Alfven surface
@@ -61,7 +72,7 @@ class Star:
         age : float, optional
             Stellar age, in years. 1 Gy = 1e9
         p_rot : float, optional
-            Stellar rotation speed, in km/s
+            Stellar rotation period, in days
         B : float, optional
             Stellar polar field strength, in Gauss
         err : bool, optional
@@ -79,88 +90,44 @@ class Star:
 
         """
         if mass == None:
-            self.mass = radius**(1/0.8)*1.989e33
+            self.mass = radius**(1/0.8)
         elif mass != None:
             self.mass = mass
         if radius == None:
             radius = mass**0.8
-            self.radius = (mass**0.8)*6.957e10
-        self.radius = radius*6.957e10
+            self.radius = (mass**0.8)*nominal_solar_radius_cm()
+        self.radius = radius*nominal_solar_radius_cm()
         self.age = age
-        self.dist = dist*3.086e18
+        self.dist = dist*rounded_parsec_cm()
         self.p_rot = p_rot
-        self.windspeed = np.sqrt(6.67e-8*self.mass*1.989e33/self.radius)
-        ##Uncertainty of 0.5
-        if self.age == None:
-            self.massloss = (10**8.33)/(4.5e9**2.33)
-        elif self.age != None:
-            self.massloss = (10**8.33)/(self.age**2.33)
-        if B != None:
-            self.B = B
-        if age == None and B == None and p_rot != None:
-            self.B = 10**1.98/(p_rot**(1.32))
-        if p_rot == None and B == None and self.age != None:
-            self.B = 10**6.63/(self.age**0.655)
-        elif age != None and p_rot != None and B == None:
-            self.B = (10**1.98/(0.25*p_rot**1.32)+ 0.75*10**6.63/(age**0.655))
-
-        if self.B != None and self.windspeed != None and self.massloss != None:
-            self.eta = ((self.B)**2 * (self.radius)**2)/((self.windspeed)*(self.massloss*6.306*10**25))
+        estimate = stellar_wind_estimate(self.mass, radius, age_years=age, rotation_days=p_rot,
+            field_gauss=B, empirical_profile=wind_profile, prescription=alfven_prescription)
+        self.windspeed = estimate["wind_km_per_s"]*1e5  # [cm/s]
+        self.massloss = estimate["mass_loss_msun_per_year"]  # [Msun/year]
+        self.B = estimate["field_gauss"]  # [G]
+        self.eta = estimate["confinement"]
         if alfven != None:
             self.Alfven = alfven
         else:
-            self.Alfven = self.radius*6.68459e-14*(0.3+(self.eta+0.25)**(1/4))*2.1
-        self.density = (self.mass*1.989e33)/((4/3)*np.pi*(6.957e10*self.radius)**3)
+            self.Alfven = estimate["radius_au"]  # [AU]
+        self.density = (self.mass*rounded_solar_mass_g())/((4/3)*np.pi*(nominal_solar_radius_cm()*self.radius)**3)
         if err == True:
-            alfven_list = []
-            B_list = []
-            mass_loss_list = []
-            for values in range(5000):
-                ##Uncertainty of 0.5
-                if self.age == None and B != None:
-                    massloss_samp = (10**8.33)/(4.5e9**np.random.normal(2.33, scale=0.5))
-                    while massloss_samp < 0:
-                        massloss_samp = (10**8.33)/(4.5e9**np.random.normal(2.33, scale=0.5))
-                    mass_loss_list.append(massloss_samp)
-                elif self.age != None and B != None:
-                    massloss_samp = (10**8.33)/(self.age**np.random.normal(2.33, scale=0.5))
-                    while massloss_samp < 0:
-                        massloss_samp = (10**8.33)/(self.age**np.random.normal(2.33, scale=0.5))
-                    mass_loss_list.append(massloss_samp)
-                if age == None and B == None:
-                    ##Error of 0.07
-                    B_samp = 10**1.98/(p_rot**(np.random.normal(loc=1.32, scale = 0.14)))
-                    while B_samp < 0:
-                        B_samp = 10**1.98/(p_rot**(np.random.normal(loc=1.32, scale = 0.14)))
-                    B_list.append(B_samp)
-                if p_rot == None and B == None:
-                    ##Error of 0.0225
-                    B_samp = 10**6.63/(age**(np.random.normal(loc = 0.655, scale = 0.045)))
-                    while B_samp < 0:
-                        B_samp = 10**6.63/(age**(np.random.normal(loc = 0.655, scale = 0.045)))
-                    B_list.append(B_samp)
-                elif age != None and p_rot != None and B == None:
-                    ##Error 0.655
-                    B_samp = (10**1.98/(0.25*p_rot**(np.random.normal(loc=1.32, scale = 0.07))))+ 0.75*10**6.63/(age**(np.random.normal(loc = 0.655, scale = 0.0225)))
-                    while B_samp < 0:
-                        B_samp = (10**1.98/(0.25*p_rot**(np.random.normal(loc=1.32, scale = 0.07))))+ 0.75*10**6.63/(age**(np.random.normal(loc = 0.655, scale = 0.0225)))
-                    B_list.append(B_samp)
-                alf = self.radius*6.68459e-14*(0.29+(self.eta+0.25)**(1/4))*(np.random.normal(loc = 11, scale = 1)/5.3)
-                while alf < 0:
-                    alf = self.radius*6.68459e-14*(0.29+(self.eta+0.25)**(1/4))*(np.random.normal(loc = 11, scale = 1)/5.3)
-                alfven_list.append(alf)
-            alfven_list.sort()
-            B_list.sort()
-            mass_loss_list.sort()
-            self.alfven_median = alfven_list[2500]
-            self.alfven_lower = -np.abs(self.alfven_median - alfven_list[1600])
-            self.alfven_upper = np.abs(self.alfven_median - alfven_list[3400])
-            self.B_median = B_list[2500]
-            self.B_lower = -np.abs(self.B - B_list[1600])
-            self.B_upper = np.abs(self.B - B_list[3400])
-            self.massloss_median = mass_loss_list[2500]
-            self.massloss_lower = -np.abs(self.massloss_median - mass_loss_list[1600])
-            self.massloss_upper = np.abs(self.massloss_median - mass_loss_list[3400])
+            generator = np.random if rng is None else rng
+            count = 5000
+            mixed = age is not None and p_rot is not None and B is None
+            sampled = stellar_wind_estimate(self.mass, radius, age_years=age, rotation_days=p_rot,
+                field_gauss=B, empirical_profile=wind_profile, prescription=alfven_prescription,
+                field_age_exponent=generator.normal(.655, .0225 if mixed else .045, count),
+                field_rotation_exponent=generator.normal(1.32, .07 if mixed else .14, count),
+                mass_loss_age_exponent=generator.normal(2.33, .5, count))
+            scale = generator.normal(11, 1, count)/11
+            self.alfven_samples = sampled["radius_au"]*scale  # [AU]
+            for prefix, values in (("alfven", self.alfven_samples), ("B", sampled["field_gauss"]),
+                                   ("massloss", sampled["mass_loss_msun_per_year"])):
+                lower, median, upper = quantile_triplet(values)
+                setattr(self, prefix+"_median", median)
+                setattr(self, prefix+"_lower", lower-median)
+                setattr(self, prefix+"_upper", upper-median)
 
 
 
@@ -210,7 +177,7 @@ class Planet:
         if star == None:
             star = Star(1, 1, 1, B = 1)
         if (star != None and compute_period == True):
-            self.period = np.sqrt((4*np.pi**2*(a*1.496e11)**3)/(6.67*10**(-11)*star.mass*1.989e30))/(24*60*60)
+            self.period = _orbital_period_kernel(a*rounded_astronomical_unit_m(), rounded_gravitational_constant_si()*star.mass*rounded_solar_mass_kg())/int(seconds_per_day())
         elif period != None:
             self.period = period
         self.radius = radius*7.149e9
@@ -235,7 +202,7 @@ class Planet:
         self.periastron_time = None
         self.time, self.position= orbit_pos_v_time(self.period, self.e, self.a, orbit_length = self.orbit_length, arg_periastron=arg_periastron)
         self.phase = (self.time/self.period)*np.pi*2
-        self.orbit = a*(1-e**2)/(1+e*np.cos(self.phase))
+        self.orbit = r_orbit(a, e, self.phase)
         self.magnetosphere = []
         # if star != None:
         #     for dist in self.position:
@@ -347,7 +314,7 @@ def true_anomaly(E, e):
         The true anomaly, in degrees.
 
     '''
-    beta = e/(1+np.sqrt(1-e**2))
+    beta = e/(1+elliptical_axis_ratio(e))
     return E + 2*np.arctan((beta*np.sin(E))/(1-beta*np.cos(E)))
 def elliptical_dist(a, e, theta):
     '''
@@ -369,7 +336,7 @@ def elliptical_dist(a, e, theta):
         The instantanous separation at the specified true anomaly, in AU.
 
     '''
-    return a*(1-e**2)/(1+np.cos(theta)*e)
+    return orbital_separation(a, e, theta)
 def sol(A, K):
     return A[K % len(A):] + A[:K % len(A)]
 def orbit_pos_v_time(period, e, a, orbit_length , phase=False, arg_periastron = 0):
@@ -407,7 +374,7 @@ def orbit_pos_v_time(period, e, a, orbit_length , phase=False, arg_periastron = 
     time = 0
     time_list = []
     position = []
-    n = np.pi*2/period
+    n = angular_frequency_from_period(period)
     while time < (period - period/orbit_length):
         M = n*(time) - np.pi*2*(arg_periastron/360)
         E = (M_newton(e, M))
@@ -442,8 +409,9 @@ def interaction(star, planet):
 
     '''
     period = planet.period
-    flare_time = 24*60*(period)*(2/np.pi)* ((2*1.16)**(1/3) * (((planet.a*1.496e13))/(star.radius))**(-(1/3)) * ((1-planet.e)**(7/6))/((1+planet.e)**(1/2)) * (planet.B/star.B)**(1/3) * (planet.radius)/(star.radius))
-    total_energy = (star.B**2*(star.radius)**3)*((((planet.B/star.B)*0.04)/((planet.a*(1-planet.e)*1.496e13)/star.radius)**2))*(1+(1/3)*((planet.a*(1-planet.e))/(2*(2*1.16)**(1/3)*(planet.B/(star.B*(planet.a*(1-planet.e)/star.radius)**(-2)))**(1/3)*planet.radius)))
+    astronomical_unit_cm = rounded_astronomical_unit_m() * 100.0  # [cm]
+    flare_time = int(minutes_per_day())*(period)*(2/np.pi)* ((2*1.16)**(1/3) * (((planet.a*astronomical_unit_cm))/(star.radius))**(-(1/3)) * ((1-planet.e)**(7/6))/((1+planet.e)**(1/2)) * (planet.B/star.B)**(1/3) * (planet.radius)/(star.radius))
+    total_energy = (star.B**2*(star.radius)**3)*((((planet.B/star.B)*0.04)/((planet.a*(1-planet.e)*astronomical_unit_cm)/star.radius)**2))*(1+(1/3)*((planet.a*(1-planet.e))/(2*(2*1.16)**(1/3)*(planet.B/(star.B*(planet.a*(1-planet.e)/star.radius)**(-2)))**(1/3)*planet.radius)))
     return flare_time, total_energy
 
 
@@ -486,7 +454,7 @@ def arg_peri_to_epoch(arg, e, a, period, tran_epoch = 0, err = None):
         arg_theta = (arg/360)*2*np.pi
         time, position, rot = orbit_pos_v_time(period, e, a, orbit_length=75)
         omegas = np.linspace(0, 2*np.pi, num=len(time))
-        orbit = a*(1-e**2)/(1+e*np.cos(omegas-arg_theta))
+        orbit = r_orbit(a, e, omegas-arg_theta)
         transit_theta = np.pi/2
         transit_distance = orbit[find_nearest(omegas, transit_theta)]
         if arg >= 90 and arg < 270:
@@ -508,7 +476,7 @@ def arg_peri_to_epoch(arg, e, a, period, tran_epoch = 0, err = None):
             arg_theta = (args/360)*2*np.pi
             time, position, rot = orbit_pos_v_time(period, e, a, orbit_length=75)
             omegas = np.linspace(0, 2*np.pi, num=len(time))
-            orbit = a*(1-e**2)/(1+e*np.cos(omegas-arg_theta))
+            orbit = r_orbit(a, e, omegas-arg_theta)
             transit_theta = np.pi/2
             transit_distance = orbit[find_nearest(omegas, transit_theta)]
             if args >= 90 and args < 270:
@@ -535,16 +503,16 @@ def kepler_E(M, e):
     return sol.root
 
 def mean_anomaly(t, P, T_p):
-    n = 2 * np.pi / P
+    n = angular_frequency_from_period(P)
     return (n * (t - T_p)) % (2 * np.pi)
 
 def r_orbit(a, e, f):
-    return a * (1 - e ** 2) / (1 + e * np.cos(f))
+    return orbital_separation(a, e, f)
 
 def sky_proj_sep(a, e, i, omega, f):
     r = r_orbit(a, e, f)
     z = np.sin(omega + f) * np.sin(i)
-    b = r * np.sqrt(1 - z ** 2)
+    b = r * unit_circle_ordinate(z)
     return b
 
 def secondary_eclipse_true_anomaly_range_exact(
@@ -560,7 +528,7 @@ def secondary_eclipse_true_anomaly_range_exact(
         np.sqrt(1 + e) * np.cos(f_sec/2)
     )
     M_sec = E_sec - e * np.sin(E_sec)
-    n = 2 * np.pi / P
+    n = angular_frequency_from_period(P)
     T_p = transit_to_periastron_epoch(P, e, omega_deg)
     t_sec = T_p + M_sec / n
 
@@ -713,7 +681,7 @@ def time_to_true_anomaly(t, P, e, T0):
     Returns:
         nu : true anomaly in radians
     """
-    M = 2 * np.pi / P * (t - T0)
+    M = angular_frequency_from_period(P) * (t - T0)
 
     # Solve Kepler's equation for E numerically
     def kepler(E, M):

@@ -6,26 +6,7 @@ Could also put other simple flare models in here, e.g. polynomial from Balona (2
 
 import numpy as np
 
-try:
-    from tdpy.exoplanet import davenport_flare_area, evaluate_davenport_flare
-except ImportError:
-    def evaluate_davenport_flare(time, peak_time, fwhm, amplitude):
-        t = np.asarray(time, dtype=float)
-        phase = (t - peak_time) / fwhm
-        rise = (
-            1.00000
-            + 1.94053 * phase
-            - 0.175084 * phase**2
-            - 2.24588 * phase**3
-            - 1.12498 * phase**4
-        )
-        decay = 0.689008 * np.exp(-1.60053 * phase) + 0.302963 * np.exp(-0.278318 * phase)
-        shape = np.where(phase < -1.0, 0.0, np.where(phase <= 0.0, rise, decay))
-        shape = np.clip(shape, 0.0, None)
-        return shape * np.abs(amplitude)
-
-    def davenport_flare_area(fwhm, amplitude):
-        return np.abs(amplitude) * np.abs(fwhm) * 1.8268848560866364
+from tdpy.exoplanet import davenport_flare_area, evaluate_davenport_flare
 
 
 def aflare(t, p):

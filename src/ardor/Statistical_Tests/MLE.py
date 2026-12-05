@@ -16,6 +16,9 @@ from matplotlib.animation import FuncAnimation, PillowWriter
 import numpy as np
 import pandas as pd
 import math
+from tdpy.formatting import round_to_significant_figures
+from tdpy.statistics import negative_log_likelihood_from_density
+
 def round_to_sf(x, sf):
     """
     Rounds a number to a specified number of significant figures.
@@ -27,17 +30,7 @@ def round_to_sf(x, sf):
     Returns:
         The rounded number.
     """
-    if x == 0:
-        return 0.0
-    
-    sign = 1 if x > 0 else -1
-    x = abs(x)
-    
-    rounding_position = sf - int(math.floor(math.log10(x))) - 1
-    
-    rounded_x = round(x, rounding_position)
-    
-    return rounded_x * sign
+    return round_to_significant_figures(x, sf, separate_sign=True)
 def Inverse_Cubic_Function(ratio, loc, e, a, period):
     model, phase = SPI.SPI_Cubic(ratio, loc, e, a, period, length=10)
     f = interp1d(np.linspace(0, 2*np.pi, num=len(model)) ,model, kind='linear')
@@ -57,14 +50,16 @@ def cubic_pdf(x, ratio, loc, e, a, period):
 def VM_likelihood(params, data):
     loc, kappa = params
 
-    return -np.sum(np.log(VM_pdf(data, loc, kappa)))
+    return negative_log_likelihood_from_density(VM_pdf(data, loc, kappa))
 def cubic_likelihood(params,data, e, a,period):
     loc, ratio = params
-    return -np.sum(np.log(cubic_pdf(data, ratio, loc, e, a, period)))
+    return negative_log_likelihood_from_density(cubic_pdf(data, ratio, loc, e, a, period))
+def _uniform_null_likelihood(data, loc):
+    return negative_log_likelihood_from_density(uniform.pdf(data, loc=loc, scale=2*np.pi))
 def null_likelihood(data):
-    return -np.sum(np.log(uniform.pdf(data, loc = -np.pi, scale=2*np.pi)))
+    return _uniform_null_likelihood(data, -np.pi)
 def null_likelihood_cubic(data):
-    return -np.sum(np.log(uniform.pdf(data, loc = 0, scale=2*np.pi)))
+    return _uniform_null_likelihood(data, 0)
 def VM_Unbinned_likelihood(flares, rad = False):
     if np.isnan(np.mean(flares)) == False and len(flares) >= 3:
         if rad == False:

@@ -15,6 +15,7 @@ from collections import namedtuple
 from astroquery.mast import Catalogs
 from ardor.SPI_Forward_Models.Orbit_Model_Library import transit_to_periastron_epoch
 from ardor.Data_Query.Catalog import Catalog
+from ardor.Utils.tess_files import is_fast_tess_lightcurve
 from tdpy.verbosity import print
 import warnings
 import pandas as pd
@@ -70,7 +71,7 @@ def Bulk_TESS_lc_Query(RA_list, DEC_list, TIC_ID_list, download_dir, host_name_l
             continue
         
         for indices, items in enumerate(data_products['productFilename']):
-            if str(items).endswith('s_lc.fits') == True or str(items).endswith('a_fast-lc.fits') == True:
+            if str(items).endswith('s_lc.fits') == True or is_fast_tess_lightcurve(str(items)) == True:
                 if int(items[24:40]) == int(TIC_ID_list[index]):
                     try:
                         count += 1

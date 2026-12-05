@@ -22,6 +22,8 @@ import matplotlib.cm as cm
 from matplotlib.ticker import NullFormatter
 import math
 from pathlib import Path
+from tdpy.formatting import round_to_significant_figures
+from tdpy.time_units import minutes_per_day
 
 _font_path = '/ugrad/whitsett.n/fonts/latin-modern-roman/lmroman10-regular.otf'
 _italic_font_path = '/ugrad/whitsett.n/fonts/latin-modern-roman/lmroman10-italic.otf'
@@ -32,9 +34,7 @@ def linear(x, alpha, beta):
     return alpha*x + beta
 def round_to_sig_figs(x, sig_figs):
     """Round a number to a specified number of significant figures."""
-    if x == 0:
-        return 0
-    return round(x, -int(math.floor(math.log10(abs(x)))) + (sig_figs - 1))
+    return round_to_significant_figures(x, sig_figs)
 def FFD_Generator(data_dir, output_csv=None):
     data = pd.read_csv(data_dir)
     hosts = data['Host_ID']
@@ -50,7 +50,7 @@ def FFD_Generator(data_dir, output_csv=None):
     for host in hosts:
         energy_count_list = []
         err_list = []
-        obs_time = np.array(data.loc[data['Host_ID'] == host, 'Obs_Time'])[0]/(24*60)
+        obs_time = np.array(data.loc[data['Host_ID'] == host, 'Obs_Time'])[0]/int(minutes_per_day())
         if obs_time == 0 or np.isnan(obs_time) == True:
             continue
         energies = np.array(pd.Series(data.loc[(data['Host_ID'] == host), 'Energy']).dropna())

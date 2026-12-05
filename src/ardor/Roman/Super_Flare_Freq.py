@@ -5,15 +5,15 @@ import numpy as np
 import pandas as pd
 from ardor.Flares import Flare
 from ardor.Flares.aflare import aflare1
+from ardor.Utils.Utils import tess_bjd_reference
 from astropy import units as u
+from tdpy.numerics import find_nearest_index
+from tdpy.statistics import finite_pair_mask
 from collections import namedtuple
 from pathlib import Path
 from time import perf_counter
 import csv
-try:
-    from ardor.Roman.flare_color import create_syn_lc, inject_random_flares
-except ImportError:
-    from .flare_color import create_syn_lc, inject_random_flares
+from ardor.Roman.flare_color import create_syn_lc, inject_random_flares
 
 
 def _mark_recovered(injection_dict, detected_indices, tolerance=50):
@@ -61,6 +61,8 @@ def Injection_Recovery(
     `flare_color.inject_random_flares`. The generated light curves are then
     converted to relative flux (baseline near 1.0), and recovery is evaluated with
     `Flare.flare_ID` (Tier 1) plus `Flare.tier2` (Tier 2).
+    Time, flare widths, and relative-flux integrals use days. The supplied seed
+    controls the synthetic baseline and flare draws.
 
     Parameters
     ----------
@@ -69,8 +71,9 @@ def Injection_Recovery(
         in the range [teff_min, teff_max]. Example: teff_range=(3000, 5000) for K/M dwarfs.
     """
 
+    print(f'Reading from {catalog_path}...')
     data = pd.read_csv(catalog_path)
-    data = data[np.isfinite(data['Flux']) & np.isfinite(data['Flux_err'])].copy()
+    data = data[finite_pair_mask(data['Flux'], data['Flux_err'])].copy()
     data = data[data['Flux'] > 0]
 
     # Filter by teff range if provided
@@ -112,13 +115,14 @@ def Injection_Recovery(
             flux_q = float(row['Flux']) * (u.ct / u.s)
             flux_err_q = float(row['Flux_err']) * (u.ct / u.s)
 
-            time_min, baseline_flux = create_syn_lc(
-                flux_q,
-                flux_err_q,
+            time_days, baseline_fluxes, _ = create_syn_lc(
+                [flux_q],
+                [flux_err_q],
                 cadence=cadence_min,
                 duration=duration_days,
                 rng=rng,
             )
+            baseline_flux = baseline_fluxes[0]
             baseline_median = float(np.nanmedian(baseline_flux))
             if not np.isfinite(baseline_median) or baseline_median <= 0:
                 continue
@@ -126,7 +130,7 @@ def Injection_Recovery(
             relative_err = float(flux_err_q.to_value(u.ct / u.s) / baseline_median)
 
             injected_flux_arrays, injected_events, _, _, _ = inject_random_flares(
-                time_min,
+                time_days,
                 [baseline_flux],
                 n_flares=n_flares,
                 rng=rng,
@@ -136,15 +140,15 @@ def Injection_Recovery(
             flare_inject_dict_t1 = {}
             flare_inject_dict_t2 = {}
             for event in injected_events:
-                event_index = int(np.argmin(np.abs(time_min - event['t_peak_min'])))
+                event_index = find_nearest_index(time_days, event['t_peak_day'])
                 local_slice = slice(max(0, event_index - 50), min(len(baseline_flux), event_index + 50))
                 local_err = float(np.std(baseline_flux[local_slice]))
                 baseline = float(np.median(baseline_flux))
                 amp = baseline * event['amplitude_frac']
-                fwhm = float(event['fwhm_min']) / (24 * 60)
+                fwhm = float(event['fwhm_day'])
                 integral = np.trapezoid(
-                    aflare1(time_min, event['t_peak_min'], event['fwhm_min'], amp),
-                    x=time_min,
+                    aflare1(time_days, event['t_peak_day'], event['fwhm_day'], amp),
+                    x=time_days,
                 )
                 flare_inject_dict_t1[event_index] = [amp, fwhm, local_err, True, False, integral]
                 flare_inject_dict_t2[event_index] = [amp, fwhm, local_err, True, False, integral]
@@ -159,10 +163,10 @@ def Injection_Recovery(
             _mark_recovered(flare_inject_dict_t1, flare_events_t1)
             t2 = perf_counter()
 
-            time_days = 2457000 + (time_min / (24 * 60))
+            time_bjd = tess_bjd_reference() + time_days
             lc_error = np.full_like(injected_flux, relative_err, dtype=float)
             lc = LightCurve(
-                time=time_days,
+                time=time_bjd,
                 flux=injected_flux,
                 detrended_flux=injected_flux,
                 error=lc_error,
@@ -181,7 +185,6 @@ def Injection_Recovery(
                 host_name='Roman_Sim',
                 csv=False,
                 Sim=True,
-                injection=True,
             )
             tier2_indices = tier2_results.get('event_index', [])
             _mark_recovered(flare_inject_dict_t2, tier2_indices)
@@ -204,9 +207,10 @@ def Injection_Recovery(
             lc_num += 1
             print(f'LC #: {lc_num}')
 
-    pd.DataFrame(t1_rows).to_csv(output_file_t1, index=False)
-    pd.DataFrame(t2_rows).to_csv(output_file_t2, index=False)
-    pd.DataFrame(tier_timing_rows).to_csv(output_time, index=False)
+    for path, rows in ((output_file_t1, t1_rows), (output_file_t2, t2_rows),
+                       (output_time, tier_timing_rows)):
+        print(f'Writing to {path}...')
+        pd.DataFrame(rows).to_csv(path, index=False)
 
     return {
         'n_lightcurves': lc_num,

@@ -14,7 +14,9 @@ import glob
 from astropy.io import fits
 import collections as c
 import lightkurve as lk
-from ardor.Utils.Utils import find_nearest
+from ardor.Utils.Utils import find_nearest, gap_segment_boundaries, is_fast_tess_lightcurve, normalize_flux_and_error, tess_bjd_reference
+from tdpy.statistics import median_spacing
+from tdpy.time_units import minutes_per_day
 import matplotlib.patches as mpatches
 import textwrap
 # Configure Latin Modern Roman font
@@ -73,8 +75,10 @@ def TESS_data_extract_local(fits_lc_file, flux_type='pdcsap', apply_quality_filt
     This is a local version to avoid importing the full ardor.Flares.Flare module.
     """
     if flux_type == 'pdcsap':
+        print(f'Reading from {fits_lc_file}...')
         lc = lk.read(fits_lc_file, flux_column='pdcsap_flux').remove_nans()
     elif flux_type == 'sap':
+        print(f'Reading from {fits_lc_file}...')
         lc = lk.read(fits_lc_file, flux_column='sap_flux').remove_nans()
 
     # Print diagnostic information about data filtering
@@ -92,8 +96,7 @@ def TESS_data_extract_local(fits_lc_file, flux_type='pdcsap', apply_quality_filt
         print("  Quality filtering disabled - keeping all data regardless of quality flags")
 
     # Normalize flux to median
-    flux = lc.flux / np.median(lc.flux)
-    error = lc.flux_err / np.median(lc.flux)
+    flux, error = normalize_flux_and_error(lc.flux, lc.flux_err)
 
     # Convert time to numeric values (BTJD, already BJD - 2457000)
     time_values = lc.time.value
@@ -199,7 +202,7 @@ def plot_flares_from_catalog(csv_file, host_id, fits_dir, flare_lengths=None,
         raise ValueError(f"No flares found for host '{host_id}' in the catalog.")
 
     # Get flare epochs (use the BJD column - 4th column) and subtract 2457000
-    flare_epochs = host_flares['Epoch_BJD'].values - 2457000
+    flare_epochs = host_flares['Epoch_BJD'].values - tess_bjd_reference()
 
     # Get amplitudes and FWHM if available
     if has_amplitude:
@@ -259,8 +262,8 @@ def plot_flares_from_catalog(csv_file, host_id, fits_dir, flare_lengths=None,
         raise ValueError(f"No FITS files found in directory: {fits_dir}")
 
     # Separate fast and regular FITS files
-    fast_fits = [f for f in all_fits_files if f.endswith('a_fast-lc.fits')]
-    regular_fits = [f for f in all_fits_files if f.endswith('_lc.fits') and not f.endswith('a_fast-lc.fits')]
+    fast_fits = [f for f in all_fits_files if is_fast_tess_lightcurve(f)]
+    regular_fits = [f for f in all_fits_files if f.endswith('_lc.fits') and not is_fast_tess_lightcurve(f)]
 
     print(f"\nFile discovery summary:")
     print(f"  Total FITS files found: {len(all_fits_files)}")
@@ -310,7 +313,7 @@ def plot_flares_from_catalog(csv_file, host_id, fits_dir, flare_lengths=None,
     for fits_file in fits_files_to_use:
         try:
             lc = TESS_data_extract_local(fits_file, flux_type=flux_type, apply_quality_filter=apply_quality_filter)
-            is_fast_file = fits_file.endswith('a_fast-lc.fits')
+            is_fast_file = is_fast_tess_lightcurve(fits_file)
 
             all_time.extend(lc.time)
             all_flux.extend(lc.flux)
@@ -341,8 +344,7 @@ def plot_flares_from_catalog(csv_file, host_id, fits_dir, flare_lengths=None,
     all_is_fast = all_is_fast[sort_idx]  # Also sort the file type tracking array
 
     # Calculate cadence (average time spacing between data points) in days
-    time_diffs = np.diff(all_time)
-    cadence_days = np.median(time_diffs)  # Median spacing between points
+    cadence_days = median_spacing(all_time)  # Median spacing between points
 
     # Convert FWHM (in days) to number of data points for highlighting
     # flare_lengths will be used for decay highlighting
@@ -481,8 +483,7 @@ def plot_flares_from_catalog(csv_file, host_id, fits_dir, flare_lengths=None,
 
             # Highlight the center point (epoch) with an orange diamond
             center_time = epoch
-            # Find the closest data point to the epoch in filtered data
-            center_flux_idx = np.argmin(np.abs(filtered_time - epoch))
+            center_flux_idx = center_idx
 
             # Find the maximum flux point within a 5-point range around the epoch
             # Create a range of ±2 points around the center (5 points total)
@@ -537,7 +538,7 @@ def plot_flares_from_catalog(csv_file, host_id, fits_dir, flare_lengths=None,
             annotation_parts = [time_text, amp_text, dlogz_text]
             if page_fwhm_values is not None:
                 fwhm_value = page_fwhm_values[i]
-                fwhm_text = f'$t_\\text{{FWHM}} = {1440*fwhm_value:.3f} \\, \\mathrm{{[min]}}$'
+                fwhm_text = f'$t_\\text{{FWHM}} = {int(minutes_per_day())*fwhm_value:.3f} \\, \\mathrm{{[min]}}$'
                 annotation_parts.append(fwhm_text)
 
             ax.text(0.02, 0.95, '\n'.join(annotation_parts),
@@ -651,7 +652,7 @@ def plot_long_timeseries_with_gaps(csv_file, host_id, fits_dir, gap_days=1.0,
     host_flares = catalog[catalog['Host_ID'] == host_id].copy()
     flare_epochs = None
     if len(host_flares) > 0 and 'Epoch_BJD' in host_flares.columns:
-        flare_epochs = host_flares['Epoch_BJD'].values - 2457000.0  # convert to BTJD like FITS
+        flare_epochs = host_flares['Epoch_BJD'].values - float(tess_bjd_reference())  # convert to BTJD like FITS
 
     # Discover FITS files
     all_fits_files = sorted(glob.glob(os.path.join(fits_dir, '**', '*.fits'), recursive=True))
@@ -659,10 +660,10 @@ def plot_long_timeseries_with_gaps(csv_file, host_id, fits_dir, gap_days=1.0,
         raise ValueError(f"No FITS files found in directory: {fits_dir}")
 
     if fast:
-        fits_files_to_use = [f for f in all_fits_files if f.endswith('a_fast-lc.fits')]
+        fits_files_to_use = [f for f in all_fits_files if is_fast_tess_lightcurve(f)]
         cadence_label = "fast"
     else:
-        fits_files_to_use = [f for f in all_fits_files if f.endswith('_lc.fits') and not f.endswith('a_fast-lc.fits')]
+        fits_files_to_use = [f for f in all_fits_files if f.endswith('_lc.fits') and not is_fast_tess_lightcurve(f)]
         cadence_label = "regular"
 
     if len(fits_files_to_use) == 0:
@@ -698,9 +699,7 @@ def plot_long_timeseries_with_gaps(csv_file, host_id, fits_dir, gap_days=1.0,
     err_all = err_all[order]
 
     # Split into segments when gaps exceed gap_days
-    gaps = np.where(np.diff(time_all) > gap_days)[0]
-    breakpoints = list(gaps + 1)
-    indices = [0] + breakpoints + [len(time_all)]
+    indices = gap_segment_boundaries(time_all, gap_days)
     segments = []
     for start, end in zip(indices[:-1], indices[1:]):
         seg_time = time_all[start:end]

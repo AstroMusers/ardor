@@ -23,6 +23,7 @@ from ardor.Flares.aflare import aflare1
 from ardor.Roman.flare_model import (
     RATIO_GRID_FILES,
     baseline_model,
+    create_data_model_axes,
     ensure_ratio_param_specs,
     infer_ratio_filter_from_path,
     infer_ratio_grid_bounds,
@@ -30,13 +31,23 @@ from ardor.Roman.flare_model import (
     load_flare_data_csv,
     load_ratio_data_csv,
     load_ratio_grid,
+    load_sampler_params_csv as _load_sampler_params_csv,
     load_sampler_settings_csv as _load_sampler_settings_csv,
     log_likelihood,
+    make_corner_plot as _make_corner_plot,
     model_flux,
     normalize_ratio_filter,
+    observed_implied_ratio,
     parameter_names,
+    plot_auxiliary_observation,
+    plot_posterior_quantiles,
+    plot_ratio_observation,
+    posterior_model_fluxes,
+    posterior_ratio_predictions,
     ratio_model_value,
     resolve_ratio_grid_path,
+    save_sampler_params_csv as _save_sampler_params_csv,
+    save_sampler_settings_csv as _save_sampler_settings_csv,
     split_theta,
     truth_vector_from_names,
 )
@@ -50,6 +61,7 @@ from tdpy.numerics import (
     weighted_median as _weighted_median,
     weighted_quantile as _weighted_quantile,
 )
+from tdpy.statistics import normalize_by_sum
 
 
 try:
@@ -244,29 +256,7 @@ def make_corner_plot(samples, weights, names, truths=None, output_path="ns_corne
 
     Requires the `corner` package and matplotlib.
     """
-    try:
-        import matplotlib.pyplot as plt
-        import corner
-    except ImportError:
-        print(
-            "\nCorner plot not created: install plotting deps with "
-            "`pip install corner matplotlib`."
-        )
-        return
-
-    fig = corner.corner(
-        samples,
-        labels=names,
-        truths=truths,
-        quantiles=[0.16, 0.50, 0.84],
-        show_titles=True,
-        title_fmt=".3f",
-        weights=weights,
-        smooth=1.0,
-    )
-    fig.savefig(output_path, dpi=180, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Corner plot saved to: {output_path}")
+    return _make_corner_plot(samples, names, truths, output_path, weights=weights, narrator=print)
 
 
 def make_data_model_plot(
@@ -296,34 +286,17 @@ def make_data_model_plot(
 
     rng = np.random.default_rng(seed)
     n = min(n_draws, samples.shape[0])
-    draw_idx = rng.choice(samples.shape[0], size=n, replace=True, p=weights / np.sum(weights))
+    draw_idx = rng.choice(samples.shape[0], size=n, replace=True, p=normalize_by_sum(weights))
 
-    if ratio_data is not None and ratio_grid is not None:
-        fig, axes = plt.subplots(
-            1,
-            3,
-            figsize=(12.6, 5.0),
-            gridspec_kw={"width_ratios": [3.3, 1.7, 1.4]},
-        )
-        ax = axes[0]
-        aux_ax = axes[1]
-        ratio_ax = axes[2]
-    else:
-        fig, ax = plt.subplots(figsize=(7.5, 5.0))
-        aux_ax = None
-        ratio_ax = None
+    fig, ax, aux_ax, ratio_ax = create_data_model_axes(plt, ratio_data, ratio_grid)
 
-    for idx in draw_idx:
+    for curve in posterior_model_fluxes(
+        samples, draw_idx, tgrid, baseline_type=baseline_type, spline_knots=spline_knots,
+        n_spline_knots=n_spline_knots, use_ratio_model=ratio_data is not None, model=model_flux,
+    ):
         ax.plot(
             tgrid,
-            model_flux(
-                samples[idx],
-                tgrid,
-                baseline_type=baseline_type,
-                spline_knots=spline_knots,
-                n_spline_knots=n_spline_knots,
-                use_ratio_model=ratio_data is not None,
-            ),
+            curve,
             color="tab:blue",
             alpha=0.10,
             lw=1.0,
@@ -367,118 +340,27 @@ def make_data_model_plot(
         ax.axvline(ratio_data["time"], color="tab:green", lw=1.5, ls=":", label="Auxiliary point time")
 
         if aux_ax is not None:
-            aux_predictions = []
-            ratio_predictions = []
-            for idx in draw_idx:
-                aux_value, ratio_value = ratio_model_value(
-                    samples[idx],
-                    ratio_data["time"],
-                    ratio_grid,
-                    baseline_type=baseline_type,
-                    n_spline_knots=n_spline_knots,
-                    flare_quiescent_flux=flare_quiescent_flux if ratio_data.get("input_mode") == "absolute" else None,
-                )
-                aux_predictions.append(aux_value)
-                ratio_predictions.append(ratio_value)
-
-            aux_predictions = np.asarray(aux_predictions, dtype=float)
-            aux_predictions = aux_predictions[np.isfinite(aux_predictions)]
-            ratio_predictions = np.asarray(ratio_predictions, dtype=float)
-            ratio_predictions = ratio_predictions[np.isfinite(ratio_predictions)]
-
-            best_aux_value, best_ratio_value = ratio_model_value(
-                theta_best,
-                ratio_data["time"],
-                ratio_grid,
-                baseline_type=baseline_type,
-                n_spline_knots=n_spline_knots,
-                flare_quiescent_flux=flare_quiescent_flux if ratio_data.get("input_mode") == "absolute" else None,
+            aux_predictions, ratio_predictions, best_aux_value, best_ratio_value = posterior_ratio_predictions(
+                samples, draw_idx, theta_best, ratio_data, ratio_grid,
+                baseline_type=baseline_type, n_spline_knots=n_spline_knots,
+                flare_quiescent_flux=flare_quiescent_flux, model=ratio_model_value,
             )
 
-            jitter = rng.uniform(-0.12, 0.12, size=aux_predictions.size) if aux_predictions.size > 0 else np.array([])
-            if aux_predictions.size > 0:
-                aux_ax.scatter(
-                    aux_predictions,
-                    jitter,
-                    s=18,
-                    color="tab:blue",
-                    alpha=0.25,
-                    edgecolors="none",
-                    label="Posterior samples",
-                )
+            def posterior_quantiles(values):
+                return weighted_quantile(values, [0.16, 0.50, 0.84], np.ones_like(values))
 
-                q16, q50, q84 = weighted_quantile(aux_predictions, [0.16, 0.50, 0.84], np.ones_like(aux_predictions))
-                aux_ax.axvspan(q16, q84, color="tab:blue", alpha=0.10)
-                aux_ax.axvline(q50, color="tab:blue", lw=1.5, ls="--", label="Sample median")
+            plot_posterior_quantiles(aux_ax, aux_predictions, rng, color="tab:blue", alpha=0.25,
+                                     quantiles=posterior_quantiles)
 
-            aux_ax.axvspan(
-                ratio_data["value"] - ratio_data["err"],
-                ratio_data["value"] + ratio_data["err"],
-                color="tab:red",
-                alpha=0.15,
-            )
-            aux_ax.axvline(ratio_data["value"], color="tab:red", lw=2.0, label="Observed point")
-            if np.isfinite(best_aux_value):
-                aux_ax.axvline(best_aux_value, color="black", lw=1.8, ls="-.", label="Best-fit prediction")
-
-            aux_ax.set_ylim(-0.2, 0.2)
-            aux_ax.set_yticks([])
-            if ratio_data.get("input_mode") == "absolute":
-                aux_ax.set_xlabel("Auxiliary Flux (absolute)")
-            else:
-                aux_ax.set_xlabel("Auxiliary Value")
-            aux_ax.set_title("Auxiliary Posterior")
-            aux_ax.legend(loc="best", fontsize=8)
+            plot_auxiliary_observation(aux_ax, ratio_data, best_aux_value)
 
             if ratio_ax is not None and ratio_predictions.size > 0:
-                ratio_jitter = rng.uniform(-0.12, 0.12, size=ratio_predictions.size)
-                ratio_ax.scatter(
-                    ratio_predictions,
-                    ratio_jitter,
-                    s=18,
-                    color="tab:purple",
-                    alpha=0.28,
-                    edgecolors="none",
-                    label="Posterior samples",
+                plot_posterior_quantiles(ratio_ax, ratio_predictions, rng, color="tab:purple", alpha=0.28,
+                                         quantiles=posterior_quantiles)
+                plot_ratio_observation(
+                    ratio_ax, ratio_data, best_ratio_value, (tpeak_best, fwhm_best, ampl_best),
+                    flare_quiescent_flux, model=aflare1, implied_ratio=observed_implied_ratio,
                 )
-                rq16, rq50, rq84 = weighted_quantile(
-                    ratio_predictions,
-                    [0.16, 0.50, 0.84],
-                    np.ones_like(ratio_predictions),
-                )
-                ratio_ax.axvspan(rq16, rq84, color="tab:purple", alpha=0.10)
-                ratio_ax.axvline(rq50, color="tab:purple", lw=1.5, ls="--", label="Sample median")
-                if np.isfinite(best_ratio_value):
-                    ratio_ax.axvline(best_ratio_value, color="black", lw=1.8, ls="-.", label="Best-fit")
-
-                flare_model_at_aux = float(
-                    aflare1(
-                        np.array([ratio_data["time"]]),
-                        tpeak_best,
-                        fwhm_best,
-                        ampl_best,
-                    )[0]
-                )
-                if ratio_data.get("input_mode") == "absolute" and flare_quiescent_flux is not None:
-                    flare_model_at_aux *= float(flare_quiescent_flux)
-
-                if np.isfinite(flare_model_at_aux) and abs(flare_model_at_aux) > 0.0:
-                    ratio_obs = ratio_data["value"] / flare_model_at_aux
-                    ratio_obs_err = ratio_data["err"] / abs(flare_model_at_aux)
-                    if np.isfinite(ratio_obs) and np.isfinite(ratio_obs_err):
-                        ratio_ax.axvspan(
-                            ratio_obs - ratio_obs_err,
-                            ratio_obs + ratio_obs_err,
-                            color="tab:red",
-                            alpha=0.12,
-                        )
-                        ratio_ax.axvline(ratio_obs, color="tab:red", lw=2.0, label="Observed-implied")
-
-                ratio_ax.set_ylim(-0.2, 0.2)
-                ratio_ax.set_yticks([])
-                ratio_ax.set_xlabel("Ratio")
-                ratio_ax.set_title("Ratio Posterior")
-                ratio_ax.legend(loc="best", fontsize=8)
 
     ax.set_xlabel("Time")
     ax.set_ylabel("Relative Flux")
@@ -591,60 +473,7 @@ def load_params_csv(filepath):
     
     Returns a list of parameter specification dicts.
     """
-    import pandas as pd
-    
-    df = pd.read_csv(filepath)
-    param_specs = []
-    
-    for idx, row in df.iterrows():
-        spec = {
-            'name': row['name'],
-            'prior_type': row['prior_type'].strip().lower(),
-        }
-        
-        if spec['prior_type'] not in ['none', 'uniform', 'gaussian', 'fixed', 'custom']:
-            raise ValueError(f"Unknown prior_type: {spec['prior_type']} at row {idx}")
-        
-        if spec['prior_type'] == 'uniform':
-            spec['low'] = float(row['low'])
-            spec['high'] = float(row['high'])
-        elif spec['prior_type'] == 'gaussian':
-            spec['mean'] = float(row['mean'])
-            spec['std'] = float(row['std'])
-        elif spec['prior_type'] == 'fixed':
-            fixed_value = None
-            if 'fixed_value' in row.index and pd.notna(row['fixed_value']):
-                fixed_value = float(row['fixed_value'])
-            elif 'mean' in row.index and pd.notna(row['mean']):
-                fixed_value = float(row['mean'])
-            elif 'low' in row.index and pd.notna(row['low']):
-                fixed_value = float(row['low'])
-            elif 'high' in row.index and pd.notna(row['high']):
-                fixed_value = float(row['high'])
-            if fixed_value is None:
-                raise ValueError(
-                    f"Fixed prior requires fixed_value (or mean/low/high fallback) at row {idx}"
-                )
-            spec['fixed_value'] = fixed_value
-        elif spec['prior_type'] == 'custom':
-            custom_kind = 'kde'
-            if 'custom_kind' in row.index and pd.notna(row['custom_kind']):
-                custom_kind = str(row['custom_kind']).strip().lower()
-            elif 'prior_kind' in row.index and pd.notna(row['prior_kind']):
-                custom_kind = str(row['prior_kind']).strip().lower()
-            spec['custom_kind'] = custom_kind
-            if 'bandwidth' in row.index and pd.notna(row['bandwidth']):
-                spec['bandwidth'] = float(row['bandwidth'])
-            if 'grid_size' in row.index and pd.notna(row['grid_size']):
-                spec['grid_size'] = int(row['grid_size'])
-            if 'low' in row.index and pd.notna(row['low']):
-                spec['low'] = float(row['low'])
-            if 'high' in row.index and pd.notna(row['high']):
-                spec['high'] = float(row['high'])
-        
-        param_specs.append(spec)
-    
-    return param_specs
+    return _load_sampler_params_csv(filepath)
 
 
 def save_settings_csv(filepath, settings_dict):
@@ -652,11 +481,7 @@ def save_settings_csv(filepath, settings_dict):
     
     Creates a single-row CSV with all settings columns.
     """
-    import pandas as pd
-    
-    df = pd.DataFrame([settings_dict])
-    df.to_csv(filepath, index=False)
-    print(f"Settings CSV saved to: {filepath}")
+    return _save_sampler_settings_csv(filepath, settings_dict)
 
 
 def save_params_csv(filepath, param_specs):
@@ -665,27 +490,7 @@ def save_params_csv(filepath, param_specs):
     Creates a CSV with columns: name, prior_type, low, high, mean, std,
     fixed_value, bandwidth, grid_size, custom_kind
     """
-    import pandas as pd
-    
-    rows = []
-    for spec in param_specs:
-        row = {
-            'name': spec['name'],
-            'prior_type': spec['prior_type'],
-            'low': spec.get('low', ''),
-            'high': spec.get('high', ''),
-            'mean': spec.get('mean', ''),
-            'std': spec.get('std', ''),
-            'fixed_value': spec.get('fixed_value', ''),
-            'bandwidth': spec.get('bandwidth', ''),
-            'grid_size': spec.get('grid_size', ''),
-            'custom_kind': spec.get('custom_kind', ''),
-        }
-        rows.append(row)
-    
-    df = pd.DataFrame(rows)
-    df.to_csv(filepath, index=False)
-    print(f"Parameters CSV saved to: {filepath}")
+    return _save_sampler_params_csv(filepath, param_specs)
 
 
 def nested_sampling_pipeline(

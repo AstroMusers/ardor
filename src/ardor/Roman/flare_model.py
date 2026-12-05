@@ -10,6 +10,92 @@ from ardor.Flares.aflare import aflare1
 from ardor.Roman.flare_color import get_data_file
 
 RATIO_GRID_FILES = {"F087": "F087.csv", "F213": "F213.csv"}
+_NO_CORNER_WEIGHTS = object()
+
+
+def create_data_model_axes(plotting, ratio_data, ratio_grid):
+    """Create the original data/model layout, with auxiliary panels when available."""
+    if ratio_data is not None and ratio_grid is not None:
+        figure, axes = plotting.subplots(1, 3, figsize=(12.6, 5.0), gridspec_kw={"width_ratios": [3.3, 1.7, 1.4]})
+        return figure, axes[0], axes[1], axes[2]
+    figure, axis = plotting.subplots(figsize=(7.5, 5.0))
+    return figure, axis, None, None
+
+
+def plot_posterior_quantiles(axis, values, rng, *, color, alpha, quantiles):
+    """Draw posterior samples and their supplied quantile interval."""
+    if values.size == 0:
+        return
+    jitter = rng.uniform(-0.12, 0.12, size=values.size)
+    axis.scatter(values, jitter, s=18, color=color, alpha=alpha, edgecolors="none", label="Posterior samples")
+    lower, median, upper = quantiles(values)
+    axis.axvspan(lower, upper, color=color, alpha=0.10)
+    axis.axvline(median, color=color, lw=1.5, ls="--", label="Sample median")
+
+
+def plot_auxiliary_observation(axis, ratio_data, best_value):
+    """Draw the auxiliary observation and its best-fit prediction."""
+    axis.axvspan(ratio_data["value"] - ratio_data["err"], ratio_data["value"] + ratio_data["err"],
+                 color="tab:red", alpha=0.15)
+    axis.axvline(ratio_data["value"], color="tab:red", lw=2.0, label="Observed point")
+    if np.isfinite(best_value):
+        axis.axvline(best_value, color="black", lw=1.8, ls="-.", label="Best-fit prediction")
+    axis.set_ylim(-0.2, 0.2)
+    axis.set_yticks([])
+    axis.set_xlabel("Auxiliary Flux (absolute)" if ratio_data.get("input_mode") == "absolute" else "Auxiliary Value")
+    axis.set_title("Auxiliary Posterior")
+    axis.legend(loc="best", fontsize=8)
+
+
+def observed_implied_ratio(ratio_data, flare_parameters, flare_quiescent_flux, *, model):
+    """Return the auxiliary observation's implied ratio and uncertainty when finite."""
+    flare_model = float(model(np.array([ratio_data["time"]]), *flare_parameters)[0])
+    if ratio_data.get("input_mode") == "absolute" and flare_quiescent_flux is not None:
+        flare_model *= float(flare_quiescent_flux)
+    if not np.isfinite(flare_model) or abs(flare_model) <= 0.0:
+        return None
+    ratio = ratio_data["value"] / flare_model
+    error = ratio_data["err"] / abs(flare_model)
+    if np.isfinite(ratio) and np.isfinite(error):
+        return ratio, error
+    return None
+
+
+def plot_ratio_observation(axis, ratio_data, best_value, flare_parameters, flare_quiescent_flux, *, model, implied_ratio):
+    """Draw the ratio reference markers and labels."""
+    if np.isfinite(best_value):
+        axis.axvline(best_value, color="black", lw=1.8, ls="-.", label="Best-fit")
+    implied = implied_ratio(ratio_data, flare_parameters, flare_quiescent_flux, model=model)
+    if implied is not None:
+        ratio, error = implied
+        axis.axvspan(ratio - error, ratio + error, color="tab:red", alpha=0.12)
+        axis.axvline(ratio, color="tab:red", lw=2.0, label="Observed-implied")
+    axis.set_ylim(-0.2, 0.2)
+    axis.set_yticks([])
+    axis.set_xlabel("Ratio")
+    axis.set_title("Ratio Posterior")
+    axis.legend(loc="best", fontsize=8)
+
+
+def make_corner_plot(samples, names, truths, output_path, *, weights=_NO_CORNER_WEIGHTS, narrator=print):
+    """Render a sampler corner plot, optionally including nested-sampling weights."""
+    try:
+        import matplotlib.pyplot as plt
+        import corner
+    except ImportError:
+        narrator("\nCorner plot not created: install plotting deps with `pip install corner matplotlib`.")
+        return
+
+    options = dict(labels=names, truths=truths, quantiles=[0.16, 0.50, 0.84],
+                   show_titles=True, title_fmt=".3f")
+    if weights is not _NO_CORNER_WEIGHTS:
+        options['weights'] = weights
+    options['smooth'] = 1.0
+    figure = corner.corner(samples, **options)
+    narrator(f"Writing to {output_path}...")
+    figure.savefig(output_path, dpi=180, bbox_inches="tight")
+    plt.close(figure)
+    narrator(f"Corner plot saved to: {output_path}")
 
 
 def load_sampler_settings_csv(filepath, *, sampler):
@@ -59,6 +145,62 @@ def load_sampler_settings_csv(filepath, *, sampler):
         "flare_quiescent_flux": float(row.get("flare_quiescent_flux")) if pd.notna(row.get("flare_quiescent_flux")) else None,
     })
     return settings
+
+
+def save_sampler_settings_csv(filepath, settings_dict):
+    """Write a single row of sampler settings."""
+    print(f"Writing to {filepath}...")
+    pd.DataFrame([settings_dict]).to_csv(filepath, index=False)
+
+
+def load_sampler_params_csv(filepath):
+    """Read parameter specifications shared by both Roman samplers."""
+    print(f"Reading from {filepath}...")
+    dataframe = pd.read_csv(filepath)
+    specs = []
+    for index, row in dataframe.iterrows():
+        spec = {"name": row["name"], "prior_type": row["prior_type"].strip().lower()}
+        if spec["prior_type"] not in ["none", "uniform", "gaussian", "fixed", "custom"]:
+            raise ValueError(f"Unknown prior_type: {spec['prior_type']} at row {index}")
+        if spec["prior_type"] == "uniform":
+            spec["low"] = float(row["low"])
+            spec["high"] = float(row["high"])
+        elif spec["prior_type"] == "gaussian":
+            spec["mean"] = float(row["mean"])
+            spec["std"] = float(row["std"])
+        elif spec["prior_type"] == "custom":
+            custom_kind = "kde"
+            if "custom_kind" in row.index and pd.notna(row["custom_kind"]):
+                custom_kind = str(row["custom_kind"]).strip().lower()
+            elif "prior_kind" in row.index and pd.notna(row["prior_kind"]):
+                custom_kind = str(row["prior_kind"]).strip().lower()
+            spec["custom_kind"] = custom_kind
+            for name in ("bandwidth", "grid_size", "low", "high"):
+                if name in row.index and pd.notna(row[name]):
+                    spec[name] = int(row[name]) if name == "grid_size" else float(row[name])
+        elif spec["prior_type"] == "fixed":
+            fixed_value = None
+            for name in ("fixed_value", "mean", "low", "high"):
+                if name in row.index and pd.notna(row[name]):
+                    fixed_value = float(row[name])
+                    break
+            if fixed_value is None:
+                raise ValueError(f"Fixed prior requires fixed_value (or mean/low/high fallback) at row {index}")
+            spec["fixed_value"] = fixed_value
+        specs.append(spec)
+    return specs
+
+
+def save_sampler_params_csv(filepath, param_specs):
+    """Write the parameter specification columns shared by both samplers."""
+    rows = [
+        {"name": spec["name"], "prior_type": spec["prior_type"],
+         **{key: spec.get(key, "") for key in
+            ("low", "high", "mean", "std", "fixed_value", "bandwidth", "grid_size", "custom_kind")}}
+        for spec in param_specs
+    ]
+    print(f"Writing to {filepath}...")
+    pd.DataFrame(rows).to_csv(filepath, index=False)
 
 
 def load_flare_data_csv(filepath):
@@ -270,7 +412,7 @@ def baseline_model(t, baseline_type="none", params=None, spline_knots=None):
 
 def interpolate_ratio(teff, ebv, ratio_grid):
     point = np.array([float(teff), float(ebv)], dtype=float)
-    return float(ratio_grid["interpolator"](point))
+    return float(np.asarray(ratio_grid["interpolator"](point)).item())
 
 
 def split_theta(theta, baseline_type="none", n_spline_knots=5, use_ratio_model=False):
@@ -314,6 +456,14 @@ def model_flux(theta, t, baseline_type="none", spline_knots=None, n_spline_knots
     return 1.0 + flare + baseline
 
 
+def posterior_model_fluxes(samples, draw_indices, time, *, baseline_type, spline_knots,
+                           n_spline_knots, use_ratio_model, model):
+    """Yield model curves in the order selected by a sampler."""
+    for index in draw_indices:
+        yield model(samples[index], time, baseline_type=baseline_type, spline_knots=spline_knots,
+                    n_spline_knots=n_spline_knots, use_ratio_model=use_ratio_model)
+
+
 def ratio_model_value(
     theta,
     ratio_time,
@@ -332,6 +482,26 @@ def ratio_model_value(
     if flare_quiescent_flux is not None:
         flare_value *= float(flare_quiescent_flux)
     return expected_ratio * flare_value, expected_ratio
+
+
+def posterior_ratio_predictions(samples, draw_indices, theta_best, ratio_data, ratio_grid, *,
+                                baseline_type, n_spline_knots, flare_quiescent_flux,
+                                model):
+    """Evaluate auxiliary predictions for selected draws and a best-fit sample."""
+    kwargs = dict(baseline_type=baseline_type, n_spline_knots=n_spline_knots,
+                  flare_quiescent_flux=flare_quiescent_flux if ratio_data.get("input_mode") == "absolute" else None)
+    auxiliary = []
+    ratios = []
+    for index in draw_indices:
+        value, ratio = model(samples[index], ratio_data["time"], ratio_grid, **kwargs)
+        auxiliary.append(value)
+        ratios.append(ratio)
+    auxiliary = np.asarray(auxiliary, dtype=float)
+    auxiliary = auxiliary[np.isfinite(auxiliary)]
+    ratios = np.asarray(ratios, dtype=float)
+    ratios = ratios[np.isfinite(ratios)]
+    best_auxiliary, best_ratio = model(theta_best, ratio_data["time"], ratio_grid, **kwargs)
+    return auxiliary, ratios, best_auxiliary, best_ratio
 
 
 def log_likelihood(
